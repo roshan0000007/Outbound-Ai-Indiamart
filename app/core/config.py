@@ -305,7 +305,14 @@ REDIS_URL = (
 # ═══════════════════════════════════════════════════════════
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
-GEMINI_VOICE = os.getenv("GEMINI_VOICE", "Aoede")
+
+# VOICE CONFIGURATION - Female Indian Sales Agent
+# Options for natural Indian female voice:
+# - Puck: Warm, clear, natural Indian English accent (RECOMMENDED)
+# - Charon: Deep, professional female voice
+# - Kore: Bright, energetic female voice  
+# - Aoede: Smooth, gentle female voice
+GEMINI_VOICE = os.getenv("GEMINI_VOICE", "Puck")
 
 # Gemini Live Audio Streaming Configuration
 GEMINI_AUDIO_STREAMING_ENABLED = os.getenv("GEMINI_AUDIO_STREAMING_ENABLED", "true").lower() == "true"

@@ -33,21 +33,24 @@ class ClosingMessageService:
     def __init__(self):
         self.language_closing_messages = {
             "en-IN": (
-                "Thank you for sharing your requirements with us. We have noted your product and quantity requirements. "
-                "Our sales team will review the details and contact you shortly for further discussion. "
-                "Thank you for your valuable time. Have a great day!"
+                "Thank you so much for sharing all of this with me! I really appreciate your time and I'm excited to help you. "
+                "I've got all your details here and our sales team is going to review everything and reach out to you very soon - "
+                "probably within the next 24 hours. We're going to find the perfect solution for your needs. "
+                "Thank you again, and have a fantastic day!"
             ),
             "hi-IN": (
-                "अपनी आवश्यकताएँ साझा करने के लिए आपका धन्यवाद। हमने आपकी उत्पाद और मात्रा की आवश्यकताओं को नोट कर लिया है। "
-                "हमारी बिक्रय टीम विवरण की समीक्षा करेगी और आपसे शीघ्र संपर्क करेगी। आपके मूल्यवान समय के लिए धन्यवाद। आपका दिन शुभ हो!"
+                "राज, आपकी सभी जानकारी देने के लिए बहुत-बहुत धन्यवाद! मुझे आपसे बात करके सच में खुशी हुई। "
+                "मेरे पास आपकी सभी डिटेल्स हैं और हमारी सेल्स टीम इसे देखेगी और आपसे जल्दी ही संपर्क करेगी - "
+                "शायद अगले 24 घंटे में। हम आपके लिए बिल्कुल सही समाधान निकालेंगे। "
+                "फिर से धन्यवाद, और आपका दिन शानदार हो!"
             ),
             "en": (
-                "Thank you for sharing your requirements with us. Our team will review the details and get back to you soon. "
-                "Have a great day!"
+                "Thank you so much for taking the time to speak with me! Our team will review your information and get back to you soon. "
+                "Have a wonderful day!"
             ),
             "hi": (
-                "अपनी आवश्यकताएँ साझा करने के लिए आपका धन्यवाद। हमारी टीम विवरण की समीक्षा करेगी और आपसे शीघ्र संपर्क करेगी। "
-                "आपका दिन शुभ हो!"
+                "आपकी कीमती समय देने के लिए धन्यवाद! हमारी टीम आपकी जानकारी को देखेगी और आपसे जल्दी ही संपर्क करेगी। "
+                "आपका दिन शानदार हो!"
             )
         }
 
