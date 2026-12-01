@@ -50,8 +50,16 @@ def extract_caller_number(channel: Dict[str, Any]) -> Optional[str]:
         Caller number string or None if not found
     """
     try:
+        # Try primary path: caller.number
         if channel.get("caller", {}).get("number"):
-            return channel["caller"]["number"]
+            caller = channel["caller"]["number"]
+            log.info(f"[ARI] ✅ Extracted caller number: {caller}")
+            return caller
+        
+        # Debug: log what we actually got
+        log.warning(f"[ARI] ⚠️ No caller.number found")
+        log.debug(f"[ARI] Channel keys: {list(channel.keys())}")
+        log.debug(f"[ARI] Caller object: {channel.get('caller', {})}")
         
         return None
 
@@ -102,10 +110,12 @@ async def handle_stasis_start(event: Dict[str, Any]) -> bool:
         caller_number = extract_caller_number(channel)
 
         if not dnid or not caller_number:
-            log.error(f"[ARI] StasisStart: missing dnid or caller_number")
+            log.error(f"[ARI] StasisStart: missing dnid ({dnid}) or caller_number ({caller_number})")
+            log.error(f"[ARI] Channel payload: {channel}")
             return False
 
         log.info(f"[ARI] ✅ Call started: {call_id} from {caller_number} to {dnid}")
+        log.info(f"[ARI] 📱 Caller Number for Storage: {caller_number}")
 
         # ========== LIFECYCLE LOG: Call Start ==========
         try:

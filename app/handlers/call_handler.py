@@ -57,22 +57,25 @@ class CallHandler:
                 return False
 
             log.info(f"[CallHandler] ✅ Session initialized for {call_id}")
+            log.info(f"[CallHandler] 📱 Received caller_number: {repr(caller_number)}")
             
             # ✅ CRITICAL FIX #2: Store caller_number from ARI at call start
             # This ensures mobile_number never becomes 'unknown' or 'N/A'
-            if caller_number and caller_number != "unknown":
+            if caller_number and caller_number != "unknown" and str(caller_number).strip():
                 # Normalize phone number: remove leading 0, keep only digits
-                normalized_caller = ''.join(c for c in caller_number if c.isdigit())
+                normalized_caller = ''.join(c for c in str(caller_number) if c.isdigit())
                 if normalized_caller.startswith('0'):
                     normalized_caller = normalized_caller[1:]
                 
-                log.info(f"[CallHandler] 📱 Storing mobile_number from ARI: {normalized_caller}")
+                log.info(f"[CallHandler] 📱 Original caller_number: {repr(caller_number)}")
+                log.info(f"[CallHandler] 📱 Normalized caller_number: {repr(normalized_caller)}")
                 
                 # Store in session for later retrieval at call end
                 await session_mgr.update_session(
                     call_id,
                     {"caller_number": normalized_caller}
                 )
+                log.info(f"[CallHandler] ✅ Stored in session: caller_number = {repr(normalized_caller)}")
                 
                 # Store in CustomerRequirementService as mobile_number
                 try:
@@ -83,11 +86,11 @@ class CallHandler:
                             call_id,
                             {"mobile_number": normalized_caller}
                         )
-                        log.info(f"[CallHandler] ✅ mobile_number persisted to ReqService: {normalized_caller}")
+                        log.info(f"[CallHandler] ✅ Stored in ReqService: mobile_number = {repr(normalized_caller)}")
                 except Exception as e:
                     log.error(f"[CallHandler] Failed to store mobile_number in ReqService: {e}")
             else:
-                log.warning(f"[CallHandler] ⚠️ No valid caller_number provided")
+                log.warning(f"[CallHandler] ⚠️ Invalid caller_number: {repr(caller_number)}")
                 # Store placeholder but don't use it yet - wait for customer-provided number
                 await session_mgr.update_session(
                     call_id,
@@ -205,6 +208,10 @@ class CallHandler:
                 log.warning(f"[CallHandler] No session found for {call_id}")
                 return False
 
+            log.info(f"[CallHandler] 📋 Session retrieved for {call_id}")
+            log.debug(f"[CallHandler] Session content: {session}")
+            log.info(f"[CallHandler] 📱 caller_number in session: {repr(session.get('caller_number', 'NOT_FOUND'))}")
+
             try:
                 from ..services.customer_requirement_service import get_customer_requirement_service
                 from ..services.requirement_tools_service import get_requirement_tools_service
@@ -277,9 +284,25 @@ class CallHandler:
                 # 🔥 CRITICAL: Get caller_number from ARI (stored at call start)
                 # This is the fallback mobile number if customer doesn't provide one
                 ari_caller_number = safe_get(session, "caller_number", "")
+                log.info(f"[CallHandler] 🔍 Checking for ARI caller_number: {repr(ari_caller_number)}")
+                
                 if ari_caller_number and ari_caller_number != "unknown":
                     merged_requirements["mobile_number"] = ari_caller_number
                     log.info(f"[CallHandler] 📱 ARI Caller Number (Fallback): {ari_caller_number}")
+                else:
+                    # Try to extract from call_id as fallback (call_id often contains the caller number)
+                    # Format: CALLERID.TIMESTAMP
+                    call_id_parts = str(call_id).split('.')
+                    if call_id_parts and call_id_parts[0] != call_id:
+                        potential_caller = call_id_parts[0]
+                        # Verify it looks like a phone number
+                        if potential_caller.isdigit() and len(potential_caller) >= 7:
+                            merged_requirements["mobile_number"] = potential_caller
+                            log.info(f"[CallHandler] 📱 Extracted from call_id: {potential_caller}")
+                        else:
+                            log.warning(f"[CallHandler] ⚠️ Call ID part doesn't look like phone: {potential_caller}")
+                    else:
+                        log.warning(f"[CallHandler] ⚠️ No ARI caller_number and cannot extract from call_id")
                 
                 # Source 1: CustomerRequirementService (Redis + in-memory, updated via save_field)
                 if req_service:
