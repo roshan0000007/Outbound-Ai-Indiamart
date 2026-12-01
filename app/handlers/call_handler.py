@@ -312,10 +312,21 @@ class CallHandler:
                             log.info(f"[CallHandler] ✅ Source 1 (ReqService): Found {len([v for v in req_data.values() if v])} fields")
                             for key, value in req_data.items():
                                 if value and value != "N/A" and not (isinstance(value, str) and value.strip() == ""):
-                                    # For mobile_number, prefer customer-provided over ARI
+                                    # For mobile_number, ONLY use if it's explicitly different from ARI
+                                    # and looks like a customer-provided number (not call_id)
                                     if key == "mobile_number":
-                                        merged_requirements[key] = value  # Overwrite ARI number if customer provided
-                                        log.info(f"[CallHandler] 📱 Customer-provided mobile_number: {value}")
+                                        # Don't overwrite ARI number with call_id
+                                        # Only use if it's different and not just the call_id
+                                        if value != merged_requirements.get("mobile_number", ""):
+                                            # Check if this looks like a different/customer-provided number
+                                            # If it's very similar to call_id, skip it
+                                            call_id_first_part = str(call_id).split('.')[0] if '.' in str(call_id) else str(call_id)
+                                            if value != call_id_first_part:
+                                                merged_requirements[key] = value
+                                                log.info(f"[CallHandler] 📱 Customer-provided mobile_number: {value}")
+                                            else:
+                                                log.info(f"[CallHandler] ℹ️ Skipping ReqService mobile (matches call_id), keeping ARI: {merged_requirements.get('mobile_number', 'N/A')}")
+                                        # If same as current, keep current (which is ARI)
                                     else:
                                         merged_requirements[key] = value
                         else:
@@ -329,10 +340,15 @@ class CallHandler:
                         log.info(f"[CallHandler] ✅ Source 2 (GeminiSession): Found {len(gemini_session.collected)} fields in memory")
                         for key, value in gemini_session.collected.items():
                             if value and value != "N/A" and not (isinstance(value, str) and value.strip() == ""):
-                                # For mobile_number, prefer customer-provided over ARI
+                                # For mobile_number, only use if explicitly from customer (not call_id)
                                 if key == "mobile_number":
-                                    merged_requirements[key] = value  # Overwrite if found in conversation
-                                    log.info(f"[CallHandler] 📱 Customer-provided mobile_number from Gemini: {value}")
+                                    # Only overwrite if it's truly different and not just the call_id
+                                    call_id_first_part = str(call_id).split('.')[0] if '.' in str(call_id) else str(call_id)
+                                    if value != call_id_first_part and value != merged_requirements.get("mobile_number", ""):
+                                        merged_requirements[key] = value
+                                        log.info(f"[CallHandler] 📱 Customer-provided mobile_number from Gemini: {value}")
+                                    else:
+                                        log.info(f"[CallHandler] ℹ️ Skipping Gemini mobile (matches call_id or same as current), keeping ARI: {merged_requirements.get('mobile_number', 'N/A')}")
                                 else:
                                     # Only overwrite other fields if ReqService didn't have it
                                     if not merged_requirements[key]:
