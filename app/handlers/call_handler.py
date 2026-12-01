@@ -11,6 +11,30 @@ from ..session.redis_session import get_call_session
 from ..core.database import execute_insert
 from ..core.config import log
 
+# 🔥 CRITICAL: In-memory cache for ARI extracted caller numbers
+# This is ESSENTIAL - ensures we have the actual caller number even if session fails
+_ARI_CALLER_CACHE: Dict[str, str] = {}
+
+def cache_ari_caller_number(call_id: str, caller_number: str) -> None:
+    """Cache the ARI extracted caller number for later retrieval"""
+    _ARI_CALLER_CACHE[call_id] = caller_number
+    log.info(f"[CallHandler-Cache] 💾 Cached ARI caller: {call_id} = {caller_number}")
+
+def get_cached_ari_caller_number(call_id: str) -> Optional[str]:
+    """Retrieve the cached ARI caller number"""
+    caller = _ARI_CALLER_CACHE.get(call_id)
+    if caller:
+        log.info(f"[CallHandler-Cache] 🔍 Retrieved cached ARI caller: {call_id} = {caller}")
+        return caller
+    log.warning(f"[CallHandler-Cache] ⚠️ No cached ARI caller for: {call_id}")
+    return None
+
+def clear_ari_caller_cache(call_id: str) -> None:
+    """Clear cached entry after call end"""
+    if call_id in _ARI_CALLER_CACHE:
+        del _ARI_CALLER_CACHE[call_id]
+        log.info(f"[CallHandler-Cache] 🧹 Cleared cache for: {call_id}")
+
 class CallHandler:
     """
     Handles call lifecycle events:
@@ -69,6 +93,9 @@ class CallHandler:
                 
                 log.info(f"[CallHandler] 📱 Original caller_number: {repr(caller_number)}")
                 log.info(f"[CallHandler] 📱 Normalized caller_number: {repr(normalized_caller)}")
+                
+                # 🔥 CRITICAL: Cache in memory immediately
+                cache_ari_caller_number(call_id, normalized_caller)
                 
                 # Store in session for later retrieval at call end
                 await session_mgr.update_session(
@@ -283,26 +310,16 @@ class CallHandler:
                 
                 # 🔥 CRITICAL: Get caller_number from ARI (stored at call start)
                 # This is the fallback mobile number if customer doesn't provide one
-                ari_caller_number = safe_get(session, "caller_number", "")
-                log.info(f"[CallHandler] 🔍 Checking for ARI caller_number: {repr(ari_caller_number)}")
+                # Try cache FIRST, then session
+                ari_caller_number = get_cached_ari_caller_number(call_id) or safe_get(session, "caller_number", "")
+                log.info(f"[CallHandler] 🔍 ARI caller_number (cache/session): {repr(ari_caller_number)}")
                 
                 if ari_caller_number and ari_caller_number != "unknown":
                     merged_requirements["mobile_number"] = ari_caller_number
-                    log.info(f"[CallHandler] 📱 ARI Caller Number (Fallback): {ari_caller_number}")
+                    log.info(f"[CallHandler] 📱 ✅ Using ARI Caller Number: {ari_caller_number}")
                 else:
-                    # Try to extract from call_id as fallback (call_id often contains the caller number)
-                    # Format: CALLERID.TIMESTAMP
-                    call_id_parts = str(call_id).split('.')
-                    if call_id_parts and call_id_parts[0] != call_id:
-                        potential_caller = call_id_parts[0]
-                        # Verify it looks like a phone number
-                        if potential_caller.isdigit() and len(potential_caller) >= 7:
-                            merged_requirements["mobile_number"] = potential_caller
-                            log.info(f"[CallHandler] 📱 Extracted from call_id: {potential_caller}")
-                        else:
-                            log.warning(f"[CallHandler] ⚠️ Call ID part doesn't look like phone: {potential_caller}")
-                    else:
-                        log.warning(f"[CallHandler] ⚠️ No ARI caller_number and cannot extract from call_id")
+                    log.error(f"[CallHandler] ❌ ARI caller_number NOT available (cache and session both empty)")
+                    log.error(f"[CallHandler] ❌ This means extract_caller_number() failed or on_call_start() was not called")
                 
                 # Source 1: CustomerRequirementService (Redis + in-memory, updated via save_field)
                 if req_service:
@@ -525,6 +542,9 @@ class CallHandler:
                     if req_service:
                         await req_service.cleanup_call(call_id)
                         log.info(f"[CallHandler] ✅ Requirements cleaned up from Redis")
+                    
+                    # 🧹 Clear ARI caller cache
+                    clear_ari_caller_cache(call_id)
                     
                     # Cleanup session from Redis
                     await session_mgr.close_session(call_id)
