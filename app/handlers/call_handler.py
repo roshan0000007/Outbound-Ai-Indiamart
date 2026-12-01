@@ -274,6 +274,13 @@ class CallHandler:
                     "mobile_number": ""
                 }
                 
+                # 🔥 CRITICAL: Get caller_number from ARI (stored at call start)
+                # This is the fallback mobile number if customer doesn't provide one
+                ari_caller_number = safe_get(session, "caller_number", "")
+                if ari_caller_number and ari_caller_number != "unknown":
+                    merged_requirements["mobile_number"] = ari_caller_number
+                    log.info(f"[CallHandler] 📱 ARI Caller Number (Fallback): {ari_caller_number}")
+                
                 # Source 1: CustomerRequirementService (Redis + in-memory, updated via save_field)
                 if req_service:
                     try:
@@ -282,7 +289,12 @@ class CallHandler:
                             log.info(f"[CallHandler] ✅ Source 1 (ReqService): Found {len([v for v in req_data.values() if v])} fields")
                             for key, value in req_data.items():
                                 if value and value != "N/A" and not (isinstance(value, str) and value.strip() == ""):
-                                    merged_requirements[key] = value
+                                    # For mobile_number, prefer customer-provided over ARI
+                                    if key == "mobile_number":
+                                        merged_requirements[key] = value  # Overwrite ARI number if customer provided
+                                        log.info(f"[CallHandler] 📱 Customer-provided mobile_number: {value}")
+                                    else:
+                                        merged_requirements[key] = value
                         else:
                             log.info(f"[CallHandler] ⚠️ Source 1 (ReqService): No data")
                     except Exception as e:
@@ -294,9 +306,14 @@ class CallHandler:
                         log.info(f"[CallHandler] ✅ Source 2 (GeminiSession): Found {len(gemini_session.collected)} fields in memory")
                         for key, value in gemini_session.collected.items():
                             if value and value != "N/A" and not (isinstance(value, str) and value.strip() == ""):
-                                # Only overwrite if ReqService didn't have it
-                                if not merged_requirements[key]:
-                                    merged_requirements[key] = value
+                                # For mobile_number, prefer customer-provided over ARI
+                                if key == "mobile_number":
+                                    merged_requirements[key] = value  # Overwrite if found in conversation
+                                    log.info(f"[CallHandler] 📱 Customer-provided mobile_number from Gemini: {value}")
+                                else:
+                                    # Only overwrite other fields if ReqService didn't have it
+                                    if not merged_requirements[key]:
+                                        merged_requirements[key] = value
                     except Exception as e:
                         log.error(f"[CallHandler] Error retrieving from GeminiSession: {e}")
                 
@@ -326,21 +343,18 @@ class CallHandler:
                 if requirements and lead_service and not requirements_already_saved:
                     log.info(f"[GOOGLE-SHEETS] Preparing customer requirement record (may be partial capture)")
                     
-                    # ✅ CRITICAL FIX #2: Use mobile_number from session (set at call start from ARI)
-                    # First try to get mobile_number from requirements (if customer provided one during call)
-                    mobile_number = safe_get(requirements, "mobile_number", "")
+                    # ✅ CRITICAL: Mobile number already set in requirements from ARI + customer data
+                    # Priority: Customer-provided > ARI Caller Number > N/A
+                    mobile_number = requirements.get("mobile_number", "N/A")
                     
-                    # If not provided during call, use the ARI caller_number stored at call start
-                    if not mobile_number or mobile_number == "N/A":
+                    if mobile_number == "N/A":
+                        # Fallback: Try session caller_number directly
                         session_mobile = safe_get(session, "caller_number", "")
                         if session_mobile and session_mobile != "unknown":
                             mobile_number = session_mobile
                             log.info(f"[GOOGLE-SHEETS] Using mobile_number from call start (ARI): {mobile_number}")
-                        else:
-                            mobile_number = "N/A"
-                            log.warning(f"[GOOGLE-SHEETS] No mobile_number available, using N/A")
                     else:
-                        log.info(f"[GOOGLE-SHEETS] Using mobile_number provided during call: {mobile_number}")
+                        log.info(f"[GOOGLE-SHEETS] Using mobile_number: {mobile_number}")
                     
                     # Get call session ID from session
                     call_session_id = safe_get(session, "call_session_id", call_id)
