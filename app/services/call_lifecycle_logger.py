@@ -187,7 +187,7 @@ class CallLifecycleLogger:
         self,
         call_id: str,
         rtp_port: int,
-        rtp_ip: str = "163.223.186.31"
+        rtp_ip: str = "180.150.251.61"
     ) -> None:
         """Log when RTP media session is allocated"""
         try:

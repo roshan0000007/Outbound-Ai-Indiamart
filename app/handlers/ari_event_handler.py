@@ -177,7 +177,7 @@ async def handle_stasis_start(event: Dict[str, Any]) -> bool:
         external_media_response = await create_external_media(
             call_id=call_id,
             formats="ulaw",
-            rtp_ip="163.223.186.31",  # MY_PC_IP from config
+            rtp_ip="180.150.251.61",  # MY_PC_IP from config
             rtp_port=allocated_rtp_port
         )
         
@@ -187,7 +187,7 @@ async def handle_stasis_start(event: Dict[str, Any]) -> bool:
         
         external_channel_id = external_media_response.get("id")
         log.info(f"[ARI-ORCHESTRATION] ✅ ExternalMedia channel created: {external_channel_id}")
-        log.info(f"[ARI-ORCHESTRATION]    RTP endpoint: 163.223.186.31:{allocated_rtp_port}")
+        log.info(f"[ARI-ORCHESTRATION]    RTP endpoint: 180.150.251.61:{allocated_rtp_port}")
 
         # ========== STEP 5: Add ExternalMedia channel to bridge ==========
         added_external = await add_channel_to_bridge(bridge_id, external_channel_id)
@@ -202,7 +202,7 @@ async def handle_stasis_start(event: Dict[str, Any]) -> bool:
         log.info(f"[ARI-ORCHESTRATION] Bridge ID: {bridge_id}")
         log.info(f"[ARI-ORCHESTRATION] Caller Channel: {call_id} → {bridge_id}")
         log.info(f"[ARI-ORCHESTRATION] ExternalMedia Channel: {external_channel_id} → {bridge_id}")
-        log.info(f"[ARI-ORCHESTRATION] RTP Reception Point: 163.223.186.31:{allocated_rtp_port}")
+        log.info(f"[ARI-ORCHESTRATION] RTP Reception Point: 180.150.251.61:{allocated_rtp_port}")
         log.info(f"[ARI-ORCHESTRATION] Asterisk will now mix caller ↔ ExternalMedia bidirectionally")
 
         # Initialize customer requirement collection
@@ -251,7 +251,7 @@ async def handle_stasis_start(event: Dict[str, Any]) -> bool:
         log.info(f"[ARI]")
         log.info(f"[ARI]    TECHNICAL DETAILS:")
         log.info(f"[ARI]    ├─ Bridge ID: {bridge_id} (caller ↔ ExternalMedia bidirectional)")
-        log.info(f"[ARI]    ├─ RTP endpoint: 163.223.186.31:{allocated_rtp_port}")
+        log.info(f"[ARI]    ├─ RTP endpoint: 180.150.251.61:{allocated_rtp_port}")
         log.info(f"[ARI]    ├─ Gemini session language: HINDI (pre-selected via start_listening)")
         log.info(f"[ARI]    ├─ Audio input gate: OFF (frames flowing to Gemini)")
         log.info(f"[ARI]    └─ Ready to start greeting immediately in Hindi")
