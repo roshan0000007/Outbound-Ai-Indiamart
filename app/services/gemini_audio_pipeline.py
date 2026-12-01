@@ -826,32 +826,22 @@ class GeminiAudioSession:
                     # The transfer message audio is already in response_audio and was played
                     # Now we need to trigger the actual transfer to sales queue
                     try:
-                        log.info(f"[Gemini Audio] Initiating transfer to sales queue...")
+                        log.info(f"[Gemini Audio] Initiating transfer to sales queue via ARI continueInDialplan...")
                         from ..services.call_transfer_service import get_call_transfer_service
-                        from ..transport.asterisk import blind_transfer
                         
                         transfer_service = get_call_transfer_service()
                         if transfer_service:
-                            # Note: Message was already played by Gemini, so we just need to do ARI transfer
-                            # Execute direct ARI transfer without playing message again
-                            caller_channel_id = self.call_id  # Get actual channel ID
+                            # Execute ARI transfer using the proper continueInDialplan method
+                            # Message was already played by Gemini, so we just trigger the transfer
+                            transfer_success, error = await transfer_service._execute_ari_transfer(
+                                call_id=self.call_id,
+                                ari_client=None  # Service will use the global ARI client
+                            )
                             
-                            try:
-                                # Get caller channel ID from call manager
-                                # For now, use the call_id as channel ID
-                                transfer_success = await blind_transfer(
-                                    channel_id=self.call_id,
-                                    context="CallCenterQueueIncoming",
-                                    extension="CallCenterQueueIncoming",
-                                    priority="1"
-                                )
-                                
-                                if transfer_success:
-                                    log.info(f"[Gemini Audio] ✅ Call successfully transferred to sales queue")
-                                else:
-                                    log.error(f"[Gemini Audio] ❌ ARI transfer failed")
-                            except Exception as ari_err:
-                                log.error(f"[Gemini Audio] Error executing ARI transfer: {ari_err}")
+                            if transfer_success:
+                                log.info(f"[Gemini Audio] ✅ Call successfully transferred to sales queue")
+                            else:
+                                log.error(f"[Gemini Audio] ❌ ARI transfer failed: {error}")
                         else:
                             log.warning("[Gemini Audio] Transfer service not available")
                     except Exception as transfer_err:
