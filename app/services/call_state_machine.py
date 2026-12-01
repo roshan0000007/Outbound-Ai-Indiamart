@@ -38,6 +38,11 @@ class CallState(str, Enum):
     # All requirements complete
     ALL_REQUIREMENTS_COMPLETED = "ALL_REQUIREMENTS_COMPLETED"
     
+    # Call transfer to sales team
+    TRANSFERRING = "TRANSFERRING"
+    TRANSFER_MESSAGE_PLAYING = "TRANSFER_MESSAGE_PLAYING"
+    TRANSFER_COMPLETE = "TRANSFER_COMPLETE"
+    
     # Closing sequence
     SAVING_REQUIREMENTS = "SAVING_REQUIREMENTS"
     CLOSING_MESSAGE_GENERATING = "CLOSING_MESSAGE_GENERATING"
@@ -123,6 +128,7 @@ class StateTransitionRule:
             CallState.QUESTION_GENERATING,  # Next question
             CallState.CLARIFICATION_PLAYING,  # Need clarification
             CallState.ALL_REQUIREMENTS_COMPLETED,  # All requirements done
+            CallState.TRANSFERRING,  # Transfer to sales if pricing/agent request
             CallState.ERROR
         ],
         
@@ -134,6 +140,18 @@ class StateTransitionRule:
         
         CallState.ALL_REQUIREMENTS_COMPLETED: [
             CallState.SAVING_REQUIREMENTS,
+            CallState.TRANSFERRING,  # Can also transfer before closing
+            CallState.ERROR
+        ],
+        
+        # Transfer states - triggered by transfer_to_sales_agent tool
+        CallState.TRANSFERRING: [
+            CallState.TRANSFER_MESSAGE_PLAYING,
+            CallState.ERROR
+        ],
+        
+        CallState.TRANSFER_MESSAGE_PLAYING: [
+            CallState.PLAYBACK_DRAINING,
             CallState.ERROR
         ],
         
@@ -155,6 +173,12 @@ class StateTransitionRule:
         
         CallState.PLAYBACK_DRAINING: [
             CallState.CALL_HANGUP,
+            CallState.TRANSFER_COMPLETE,  # For transfer destination
+            CallState.ERROR
+        ],
+        
+        CallState.TRANSFER_COMPLETE: [
+            CallState.SESSION_CLEANUP,
             CallState.ERROR
         ],
         

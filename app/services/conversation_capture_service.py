@@ -23,6 +23,7 @@ class MessageType(str, Enum):
     REPEATED_QUESTION = "repeated_question"
     CUSTOMER_CORRECTION = "customer_correction"
     CLOSING = "closing"
+    TRANSFER = "transfer"
     SYSTEM_MESSAGE = "system_message"
 
 

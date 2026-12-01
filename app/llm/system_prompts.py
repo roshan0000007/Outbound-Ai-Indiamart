@@ -507,6 +507,9 @@ def build_full_system_prompt(
         # Add conversational helper instructions if available
         conversation_tips = _get_conversation_tips(language)
         
+        # Add transfer trigger instructions
+        transfer_instructions = _get_transfer_instructions(language)
+        
         base_prompt = ""
         
         if phase == "greeting":
@@ -534,8 +537,8 @@ def build_full_system_prompt(
             log.warning(f"[Prompts] Unknown phase: {phase}")
             base_prompt = SystemPromptBuilder.build_collection_prompt([], [], {}, language=language)
         
-        # Append conversation tips
-        return base_prompt + "\n\n" + conversation_tips
+        # Append conversation tips and transfer instructions
+        return base_prompt + "\n\n" + conversation_tips + "\n\n" + transfer_instructions
     
     except Exception as e:
         log.error(f"[Prompts] Error building prompt: {e}")
@@ -757,4 +760,100 @@ CONTRACTIONS (Sounds natural with Kore):
 - they're, wasn't, haven't, couldn't, wouldn't, shouldn't
 
 Remember: Sound like Priya using Kore - bright, energetic, genuinely interested, and naturally engaging throughout the entire conversation. Kore's brightness is your greatest asset - let it shine!
+"""
+
+
+def _get_transfer_instructions(language: str = "en") -> str:
+    """Get transfer trigger instructions for detecting when to escalate to sales team"""
+    if language.lower().startswith("hi"):
+        return """
+🔄 SALES TEAM TRANSFER TRIGGERS (Hindi):
+
+WHEN TO CALL: transfer_to_sales_agent(reason: str)
+Call this function ONLY when customer clearly indicates ONE of these:
+
+✅ PRICING/COMMERCIAL INQUIRY:
+- "कीमत क्या है?" / "Price kya hai?"
+- "रेट कितना है?" / "Rate kitna hai?"
+- "Discount मिलेगा?" / "Discount milega?"
+- "Bulk में कितने का?" / "Bulk mein kitne ka?"
+- "कोटेशन भेजो" / "Quotation bhejo"
+- "प्राइस लिस्ट चाहिए" / "Price list chahiye"
+- "Special rate दे सकते हो?" / "Special rate de sakte ho?"
+- "Payment terms क्या हैं?" / "Payment terms kya hain?"
+- वे कीमत, दर, कोटेशन, डिस्काउंट, या व्यावसायिक शर्तों के बारे में पूछें
+
+✅ AGENT/SALES ESCALATION REQUEST:
+- "Agent से बात करना है" / "Agent se baat karna hai"
+- "Manager को लगवा दो" / "Manager ko lagwa do"
+- "Sales team से बात करनी है" / "Sales team se baat karni hai"
+- "Kisi human से बात करना है" / "Kisi human se baat karna hai"
+- "Executive से connect करो" / "Executive se connect karo"
+- "Human representative चाहिए" / "Human representative chahiye"
+- वे किसी व्यक्ति, एजेंट, बिक्रय प्रतिनिधि, या प्रबंधक से बात करने के लिए स्पष्ट रूप से पूछें
+
+⚠️ DO NOT TRANSFER IF:
+❌ They're just making small talk ("Weather कैसा है?")
+❌ They're asking general product questions (बिना कीमत के)
+❌ They're answering YOUR questions
+❌ They say "maybe later" or "I'll think about it"
+❌ They didn't explicitly ask for sales/pricing
+
+TRANSFER FUNCTION CALL:
+Call: transfer_to_sales_agent(reason="pricing_inquiry")  // For price/rate questions
+Call: transfer_to_sales_agent(reason="agent_request")    // For agent/sales team request
+
+BEFORE TRANSFERRING:
+1. ✅ Confirm you heard them correctly
+2. ✅ Say you'll connect them to sales specialist
+3. ✅ Use transfer_to_sales_agent() function ONCE
+4. ✅ The system will play transfer message automatically
+5. ✅ Do NOT repeat the transfer - only call it ONCE
+"""
+    else:
+        return """
+🔄 SALES TEAM TRANSFER TRIGGERS (English):
+
+WHEN TO CALL: transfer_to_sales_agent(reason: str)
+Call this function ONLY when customer clearly indicates ONE of these:
+
+✅ PRICING/COMMERCIAL INQUIRY:
+- "What is the price?"
+- "How much does it cost?"
+- "Can you give me a quote?"
+- "What are your rates?"
+- "Do you offer discounts?"
+- "What's the cost for bulk orders?"
+- "Can you send me the price list?"
+- "What are your payment terms?"
+- "Any special rates available?"
+- They ask about pricing, rates, quotations, discounts, or commercial terms
+
+✅ AGENT/SALES ESCALATION REQUEST:
+- "Can I speak to an agent?"
+- "Connect me with the sales team"
+- "I want to talk to a sales representative"
+- "Please transfer me to the sales manager"
+- "Can you connect me with a human?"
+- "I need to speak with someone from your sales department"
+- "Let me talk to your sales specialist"
+- They explicitly ask to speak to a human, agent, manager, or sales representative
+
+⚠️ DO NOT TRANSFER IF:
+❌ They're just making small talk ("How's the weather?")
+❌ They're asking general product questions (without pricing)
+❌ They're answering YOUR questions about their business
+❌ They say "maybe later" or "I'll think about it"
+❌ They didn't explicitly ask for sales/pricing
+
+TRANSFER FUNCTION CALL:
+Call: transfer_to_sales_agent(reason="pricing_inquiry")  // For price/rate questions
+Call: transfer_to_sales_agent(reason="agent_request")    // For agent/sales team request
+
+BEFORE TRANSFERRING:
+1. ✅ Confirm you heard them correctly
+2. ✅ Say you'll connect them to sales specialist
+3. ✅ Use transfer_to_sales_agent() function ONCE
+4. ✅ The system will play transfer message automatically
+5. ✅ Do NOT repeat the transfer - only call it ONCE
 """

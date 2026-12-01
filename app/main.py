@@ -165,6 +165,14 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             log.warning(f"[STARTUP] Call lifecycle logger initialization failed: {e}")
 
+        # Initialize call transfer service (bilingual sales team transfer)
+        try:
+            from app.services.call_transfer_service import init_call_transfer_service
+            await init_call_transfer_service()
+            log.info("[STARTUP] ✓ Call transfer service initialized (bilingual sales queue transfer)")
+        except Exception as e:
+            log.warning(f"[STARTUP] Call transfer service initialization failed: {e}")
+
         # Initialize call handler
         try:
             await init_call_handler()

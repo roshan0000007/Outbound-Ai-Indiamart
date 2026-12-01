@@ -1285,7 +1285,7 @@ def _build_realtime_input_config(types):
 
 
 def _build_tools(types):
-    """Tools the model can call: save an answer, or switch the call language."""
+    """Tools the model can call: save an answer, switch language, or transfer to sales."""
     return [types.Tool(function_declarations=[
         types.FunctionDeclaration(
             name="record_answer",
@@ -1325,6 +1325,27 @@ def _build_tools(types):
                     ),
                 },
                 required=["language"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="transfer_to_sales_agent",
+            description=(
+                "Transfer the call to the sales team when customer asks about pricing/rates/quotes "
+                "or explicitly requests to speak with a human agent/sales representative. "
+                "ONLY call this when the customer clearly indicates they want pricing info or to speak with sales. "
+                "Do NOT call this for general product questions or casual conversation."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "reason": types.Schema(
+                        type=types.Type.STRING,
+                        enum=["pricing_inquiry", "agent_request", "other"],
+                        description="Reason for transfer: 'pricing_inquiry' for price/rate/quote questions, "
+                                   "'agent_request' for requests to speak with human/sales team, 'other' for other reasons",
+                    ),
+                },
+                required=["reason"],
             ),
         ),
     ])]
@@ -1560,6 +1581,18 @@ class GeminiLiveProvider:
                     ))
                     continue
 
+                if fc.name == "transfer_to_sales_agent":
+                    reason = str(args.get("reason", "other")).strip().lower()
+                    log.info(f"[Gemini Live] Transfer to sales requested: reason={reason}")
+                    # Trigger transfer - set flag and let the main orchestration handle it
+                    state["transfer_requested"] = True
+                    state["transfer_reason"] = reason
+                    status = "transfer initiated"
+                    responses.append(types.FunctionResponse(
+                        id=fc.id, name=fc.name, response={"result": status},
+                    ))
+                    continue
+
                 field = str(args.get("field", "")).strip()
                 value = str(args.get("value", "")).strip()
 
@@ -1602,6 +1635,15 @@ class GeminiLiveProvider:
                 ))
 
             await live.send_tool_response(function_responses=responses)
+
+            # Check if transfer was requested
+            if state.get("transfer_requested"):
+                log.info(f"[Gemini Live] Processing transfer request: {state.get('transfer_reason')}")
+                # Signal to parent task that transfer should happen
+                # Set finish reason so caller knows to process transfer
+                return_code = f"TRANSFER:{state.get('transfer_reason', 'other')}"
+                finish_call(return_code)
+                return
 
             if new_lang:
                 await handle_language_change(live, new_lang)

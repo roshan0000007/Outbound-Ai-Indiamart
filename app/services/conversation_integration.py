@@ -316,6 +316,46 @@ async def capture_closing_message(
         return False
 
 
+async def capture_transfer_message(
+    call_id: str,
+    transfer_text: str,
+    reason: str = "unknown"
+) -> bool:
+    """
+    Capture transfer message when call is transferred to sales queue.
+    Called from call_transfer_service when transfer is initiated.
+    
+    Args:
+        call_id: Call identifier
+        transfer_text: Transfer message/announcement text
+        reason: Reason for transfer (pricing_inquiry, agent_request, etc.)
+        
+    Returns:
+        True if captured
+    """
+    try:
+        service = get_conversation_capture_service()
+        if not service:
+            return False
+
+        # Add transfer message to conversation history
+        success = service.add_message(
+            call_id=call_id,
+            speaker="AI",
+            message=transfer_text,
+            message_type=MessageType.TRANSFER
+        )
+
+        if success:
+            log.info(f"[ConvIntegration] ✅ Transfer message captured (reason={reason})")
+
+        return success
+
+    except Exception as e:
+        log.error(f"[ConvIntegration] Error capturing transfer message: {e}")
+        return False
+
+
 async def get_complete_transcript(call_id: str) -> str:
     """
     Get complete ordered conversation transcript.

@@ -230,6 +230,11 @@ AGENT_CONTEXT = os.getenv("AGENT_CONTEXT", "teststs-ai")
 AGENT_EXT = os.getenv("AGENT_EXT", "agent")
 AGENT_PRIORITY = int(os.getenv("AGENT_PRIORITY", "1"))
 
+# Call Transfer to Sales Team Configuration
+TRANSFER_CONTEXT = os.getenv("TRANSFER_CONTEXT", "CallCenterQueueIncoming")
+TRANSFER_EXT = os.getenv("TRANSFER_EXT", "CallCenterQueueIncoming")
+TRANSFER_PRIORITY = int(os.getenv("TRANSFER_PRIORITY", "1"))
+
 # RTP Configuration
 PUBLIC_RTP_IP = os.getenv("PUBLIC_RTP_IP", "180.150.251.61").strip() or None
 RTP_IP = os.getenv("RTP_IP", "0.0.0.0")
