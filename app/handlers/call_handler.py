@@ -441,6 +441,22 @@ class CallHandler:
                     #   H: business_requirement
                     #   I: bulk_and_other_requirements
                     #   J: call_timestamp (ISO format)
+                    # 🔥 Get customer-provided mobile number from requirements
+                    # This is the number the customer spoke during the call
+                    customer_provided_mobile = ""
+                    if req_service:
+                        try:
+                            req_data = await req_service.get_requirements(call_id)
+                            if req_data:
+                                customer_provided_mobile = req_data.get("mobile_number", "")
+                                # Only use if different from ARI number (truly customer-provided)
+                                if customer_provided_mobile and customer_provided_mobile != mobile_number:
+                                    log.info(f"[GOOGLE-SHEETS] 📱 Customer-provided mobile: {customer_provided_mobile}")
+                                else:
+                                    customer_provided_mobile = ""
+                        except Exception as e:
+                            log.debug(f"[GOOGLE-SHEETS] Error retrieving customer mobile: {e}")
+                    
                     sheets_payload = {
                         "call_session_id": call_session_id,
                         "mobile_number": mobile_number,
@@ -451,7 +467,8 @@ class CallHandler:
                         "required_quantity": requirements.get("required_quantity", "N/A"),
                         "business_requirement": requirements.get("business_requirement", "N/A"),
                         "bulk_and_other_requirements": requirements.get("bulk_and_other_requirements", "N/A"),
-                        "call_timestamp": datetime.utcnow().isoformat()
+                        "call_timestamp": datetime.utcnow().isoformat(),
+                        "customer_provided_mobile_number": customer_provided_mobile if customer_provided_mobile else "N/A"
                     }
                     
                     log.info(f"[GOOGLE-SHEETS] Payload: {sheets_payload}")
