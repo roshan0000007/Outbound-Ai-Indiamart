@@ -224,6 +224,15 @@ class CallHandler:
                 
                 # Ensure termination sequence exists
                 term_seq = create_termination_sequence(call_id)
+                
+                # ✅ FIX: Safely handle None values from session.get()
+                # Use helper function to ensure we always get a string
+                def safe_get(d, key, default=""):
+                    """Safely get a value and ensure it's a string, never None"""
+                    val = d.get(key, default) if d else default
+                    return "" if val is None else str(val).strip()
+                
+                session = session or {}  # Ensure session is never None
 
                 # ✅ CRITICAL FIX #3: Multi-source merge for requirements with wait logic
                 # 1. Wait briefly for Gemini cleanup to finish
@@ -307,9 +316,9 @@ class CallHandler:
 
                 # ========== GOOGLE SHEETS SAVE WITH IDEMPOTENCY ==========
                 # Check if requirements were already saved (idempotency protection)
-                requirements_already_saved = session.get("requirements_saved_to_sheets", False)
+                requirements_already_saved = session.get("requirements_saved_to_sheets", False) or False
                 
-                log.info(f"[GOOGLE-SHEETS] Session ID in session: {session.get('call_session_id', 'NOT FOUND')}")
+                log.info(f"[GOOGLE-SHEETS] Session ID in session: {safe_get(session, 'call_session_id', 'NOT FOUND')}")
                 log.info(f"[GOOGLE-SHEETS] Requirements saved flag: {requirements_already_saved}")
                 log.info(f"[GOOGLE-SHEETS] Requirements keys: {requirements.keys() if requirements else 'None'}")
                 log.info(f"[GOOGLE-SHEETS] Requirements: {requirements if requirements else 'None'}")
@@ -319,11 +328,11 @@ class CallHandler:
                     
                     # ✅ CRITICAL FIX #2: Use mobile_number from session (set at call start from ARI)
                     # First try to get mobile_number from requirements (if customer provided one during call)
-                    mobile_number = requirements.get("mobile_number", "").strip()
+                    mobile_number = safe_get(requirements, "mobile_number", "")
                     
                     # If not provided during call, use the ARI caller_number stored at call start
                     if not mobile_number or mobile_number == "N/A":
-                        session_mobile = session.get("caller_number", "").strip()
+                        session_mobile = safe_get(session, "caller_number", "")
                         if session_mobile and session_mobile != "unknown":
                             mobile_number = session_mobile
                             log.info(f"[GOOGLE-SHEETS] Using mobile_number from call start (ARI): {mobile_number}")
@@ -334,7 +343,7 @@ class CallHandler:
                         log.info(f"[GOOGLE-SHEETS] Using mobile_number provided during call: {mobile_number}")
                     
                     # Get call session ID from session
-                    call_session_id = session.get("call_session_id", call_id)
+                    call_session_id = safe_get(session, "call_session_id", call_id)
                     
                     log.info(f"[GOOGLE-SHEETS] Call Session ID: {call_session_id}")
                     log.info(f"[GOOGLE-SHEETS] Call ID (from ARI): {call_id}")
@@ -413,19 +422,19 @@ class CallHandler:
                 
                 # Fallback to Redis session conversation if ConversationCaptureService empty
                 if not full_conversation_text:
-                    conversation = session.get("conversation", [])
+                    conversation = session.get("conversation", []) or []
                     conversation_parts = []
                     
                     for message in conversation:
-                        sender = message.get("sender", "unknown").upper()
-                        text = message.get("text", "")
+                        sender = safe_get(message, "sender", "unknown").upper()
+                        text = safe_get(message, "text", "")
                         if text:
                             conversation_parts.append(f"{sender}: {text}")
                     
                     full_conversation_text = "\n".join(conversation_parts) if conversation_parts else ""
 
                 # Detect language
-                detected_language = session.get("response_language", "en")
+                detected_language = safe_get(session, "response_language", "en")
                 if detected_language not in ["en-IN", "hi-IN", "en", "hi"]:
                     detected_language = "en"
 
