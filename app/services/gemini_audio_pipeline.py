@@ -814,6 +814,33 @@ class GeminiAudioSession:
                         call_language=language,
                     )
 
+                # Check if this was a transfer request (response_audio is None for transfers)
+                if response_audio is None:
+                    log.info(f"[Gemini Audio] Transfer request detected, initiating transfer...")
+                    # Invoke transfer service
+                    try:
+                        from ..services.call_transfer_service import get_call_transfer_service
+                        transfer_service = get_call_transfer_service()
+                        if transfer_service:
+                            # Execute transfer with current session state
+                            transfer_success, transfer_error = await transfer_service.initiate_transfer(
+                                call_id=self.call_id,
+                                language=language,
+                                reason="agent_request",  # TODO: Get actual reason from state
+                                media_session=self.media_session,
+                                gemini_session=self,
+                                ari_client=None  # Will be obtained from ARI module
+                            )
+                            if transfer_success:
+                                log.info(f"[Gemini Audio] Transfer completed successfully")
+                            else:
+                                log.error(f"[Gemini Audio] Transfer failed: {transfer_error}")
+                        else:
+                            log.warning("[Gemini Audio] Transfer service not available")
+                    except Exception as transfer_err:
+                        log.error(f"[Gemini Audio] Error during transfer: {transfer_err}", exc_info=True)
+                    return True
+
                 if response_audio:
                     log.info("[Gemini Audio] Gemini Live conversation finished with reply audio")
                 else:

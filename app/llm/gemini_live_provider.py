@@ -1639,11 +1639,11 @@ class GeminiLiveProvider:
             # Check if transfer was requested
             if state.get("transfer_requested"):
                 log.info(f"[Gemini Live] Processing transfer request: {state.get('transfer_reason')}")
-                # Signal to parent task that transfer should happen
-                # Set finish reason so caller knows to process transfer
+                # Return special marker so caller knows to execute transfer
+                # Return None as audio to signal transfer mode
                 return_code = f"TRANSFER:{state.get('transfer_reason', 'other')}"
                 finish_call(return_code)
-                return
+                return None  # Return None to signal transfer
 
             if new_lang:
                 await handle_language_change(live, new_lang)
