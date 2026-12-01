@@ -814,32 +814,48 @@ class GeminiAudioSession:
                         call_language=language,
                     )
 
-                # Check if this was a transfer request (response_audio is None for transfers)
-                if response_audio is None:
-                    log.info(f"[Gemini Audio] Transfer request detected, initiating transfer...")
-                    # Invoke transfer service
+                # Check if this was a transfer - Gemini provider will have set internal state
+                # We can check the gemini_provider's session state
+                is_transfer = False
+                if hasattr(self.gemini_provider, 'session') and self.gemini_provider.session:
+                    # Check if transfer was marked in the session
+                    is_transfer = self.gemini_provider.session.get('transfer_message_sent', False)
+                
+                if is_transfer and response_audio:
+                    log.info(f"[Gemini Audio] Transfer detected - transfer message was played by Gemini")
+                    # The transfer message audio is already in response_audio and was played
+                    # Now we need to trigger the actual transfer to sales queue
                     try:
+                        log.info(f"[Gemini Audio] Initiating transfer to sales queue...")
                         from ..services.call_transfer_service import get_call_transfer_service
+                        from ..transport.asterisk import blind_transfer
+                        
                         transfer_service = get_call_transfer_service()
                         if transfer_service:
-                            # Execute transfer with current session state
-                            transfer_success, transfer_error = await transfer_service.initiate_transfer(
-                                call_id=self.call_id,
-                                language=language,
-                                reason="agent_request",  # TODO: Get actual reason from state
-                                media_session=self.media_session,
-                                gemini_session=self,
-                                ari_client=None  # Will be obtained from ARI module
-                            )
-                            if transfer_success:
-                                log.info(f"[Gemini Audio] Transfer completed successfully")
-                            else:
-                                log.error(f"[Gemini Audio] Transfer failed: {transfer_error}")
+                            # Note: Message was already played by Gemini, so we just need to do ARI transfer
+                            # Execute direct ARI transfer without playing message again
+                            caller_channel_id = self.call_id  # Get actual channel ID
+                            
+                            try:
+                                # Get caller channel ID from call manager
+                                # For now, use the call_id as channel ID
+                                transfer_success = await blind_transfer(
+                                    channel_id=self.call_id,
+                                    context="CallCenterQueueIncoming",
+                                    extension="CallCenterQueueIncoming",
+                                    priority="1"
+                                )
+                                
+                                if transfer_success:
+                                    log.info(f"[Gemini Audio] ✅ Call successfully transferred to sales queue")
+                                else:
+                                    log.error(f"[Gemini Audio] ❌ ARI transfer failed")
+                            except Exception as ari_err:
+                                log.error(f"[Gemini Audio] Error executing ARI transfer: {ari_err}")
                         else:
                             log.warning("[Gemini Audio] Transfer service not available")
                     except Exception as transfer_err:
                         log.error(f"[Gemini Audio] Error during transfer: {transfer_err}", exc_info=True)
-                    return True
 
                 if response_audio:
                     log.info("[Gemini Audio] Gemini Live conversation finished with reply audio")

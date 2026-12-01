@@ -1639,11 +1639,45 @@ class GeminiLiveProvider:
             # Check if transfer was requested
             if state.get("transfer_requested"):
                 log.info(f"[Gemini Live] Processing transfer request: {state.get('transfer_reason')}")
-                # Return special marker so caller knows to execute transfer
-                # Return None as audio to signal transfer mode
-                return_code = f"TRANSFER:{state.get('transfer_reason', 'other')}"
+                
+                # Send transfer message directly through Gemini so it's played to caller
+                # This ensures the message is part of the ongoing conversation audio
+                transfer_reason = state.get('transfer_reason', 'other')
+                
+                try:
+                    log.info(f"[Gemini Live] 🔊 Sending transfer message via Gemini Live...")
+                    
+                    # Get transfer message in correct language
+                    if state['lang'] == 'hi':
+                        transfer_msg = (
+                            "ज़रूर, मैं आपकी कॉल हमारी सेल्स टीम के विशेषज्ञ से कनेक्ट कर रहा हूँ जो आपको "
+                            "कीमत और पूरी जानकारी दे पाएंगे। कृपया लाइन पर बने रहें, मैं आपकी कॉल ट्रांसफर कर रहा हूँ।"
+                        )
+                    else:
+                        transfer_msg = (
+                            "Sure, I will connect you with our sales specialist who can assist you with pricing and "
+                            "detailed information. Please hold on while I transfer your call."
+                        )
+                    
+                    # Send instruction to Gemini to speak the transfer message directly
+                    await send_instruction(
+                        live,
+                        f"[TRANSFER MESSAGE] Say this exact message in {language_name(state['lang'])}: {transfer_msg}"
+                    )
+                    
+                    log.info(f"[Gemini Live] ✅ Transfer message sent to Gemini - audio will be in response stream")
+                    # Mark that transfer was sent
+                    state["transfer_message_sent"] = True
+                    
+                except Exception as transfer_err:
+                    log.error(f"[Gemini Live] Error sending transfer message: {transfer_err}")
+                
+                # Set finish reason but DO NOT return None!
+                # Let the response_audio contain the transfer message
+                return_code = f"TRANSFER:{transfer_reason}"
                 finish_call(return_code)
-                return None  # Return None to signal transfer
+                # Continue processing - don't return yet, let conversation finish naturally
+                # The response_audio will contain the transfer message audio from Gemini
 
             if new_lang:
                 await handle_language_change(live, new_lang)
