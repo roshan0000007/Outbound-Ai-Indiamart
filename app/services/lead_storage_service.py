@@ -119,32 +119,30 @@ class GoogleSheetsAdapter:
         Args:
             requirements: Dict with keys (all optional, N/A if missing):
                 - call_session_id: Unique call session identifier (Col A)
-                - mobile_number: Customer's phone number from ARI caller (Col B)
-                - customer_provided_mobile_number: Customer's phone spoken during call (Col C) ← NEW
-                - customer_name: Captured name (Col D)
-                - company_name: Captured company (Col E)
-                - location: Captured location (Col F)
-                - interested_products: Captured products (Col G)
-                - required_quantity: Captured quantity (Col H)
-                - business_requirement: Captured requirement (Col I)
-                - bulk_and_other_requirements: Captured bulk info (Col J)
-                - call_timestamp: ISO format datetime string (Col K)
+                - mobile_number: Customer's phone number from ARI or input (Col B)
+                - customer_name: Captured name (Col C)
+                - company_name: Captured company (Col D)
+                - location: Captured location (Col E)
+                - interested_products: Captured products (Col F)
+                - required_quantity: Captured quantity (Col G)
+                - business_requirement: Captured requirement (Col H)
+                - bulk_and_other_requirements: Captured bulk info (Col I)
+                - call_timestamp: ISO format datetime string (Col J)
                 
         Returns:
             Dict with success status, message, row_number, and call_session_id
             
-        COLUMN MAPPING (11 columns in Client_Requirements sheet):
+        COLUMN MAPPING (10 columns in Client_Requirements sheet):
             A: Call Session ID
-            B: Customer Mobile Number (from ARI)
-            C: Customer Provided Mobile Number (spoken during call) ← NEW
-            D: Customer Name
-            E: Company Name
-            F: Location
-            G: Interested Products
-            H: Required Quantity
-            I: Business Requirement
-            J: Bulk & Other Requirements
-            K: Call Date & Time
+            B: Customer Mobile Number
+            C: Customer Name
+            D: Company Name
+            E: Location
+            F: Interested Products
+            G: Required Quantity
+            H: Business Requirement
+            I: Bulk & Other Requirements
+            J: Call Date & Time
         """
         try:
             if not self.service:
@@ -162,22 +160,9 @@ class GoogleSheetsAdapter:
             # Prepare row data in exact order matching headers
             # Ensure all values are strings to prevent formatting issues
             # PARTIAL DATA: Save N/A for missing fields, preserve captured values exactly
-            # COLUMNS (11 total):
-            #   A: Call Session ID
-            #   B: Customer Mobile Number (from ARI caller)
-            #   C: Customer Provided Mobile Number (spoken during call) ← NEW
-            #   D: Customer Name
-            #   E: Company Name
-            #   F: Location
-            #   G: Interested Products
-            #   H: Required Quantity
-            #   I: Business Requirement
-            #   J: Bulk & Other Requirements
-            #   K: Call Date & Time
             row_data = [
                 str(call_session_id) if call_session_id else "",
                 str(mobile_number) if mobile_number else "N/A",
-                str(requirements.get("customer_provided_mobile_number", "")) if requirements.get("customer_provided_mobile_number") else "N/A",
                 str(requirements.get("customer_name", "")) if requirements.get("customer_name") else "N/A",
                 str(requirements.get("company_name", "")) if requirements.get("company_name") else "N/A",
                 str(requirements.get("location", "")) if requirements.get("location") else "N/A",
@@ -188,10 +173,10 @@ class GoogleSheetsAdapter:
                 str(call_timestamp) if call_timestamp else ""
             ]
             
-            # Count captured fields (non-N/A values in requirement columns D-J)
-            captured_count = sum(1 for val in row_data[3:10] if val and val != "N/A" and val.strip() != "")
+            # Count captured fields (non-N/A values in requirement columns C-I)
+            captured_count = sum(1 for val in row_data[2:9] if val and val != "N/A" and val.strip() != "")
             log.info(f"[GoogleSheets] Requirement fields: {captured_count}/7 captured")
-            log.info(f"[GoogleSheets] Row mapping: A={row_data[0]}, B={row_data[1]}, C={row_data[2]}, D-J={{...{captured_count}...}}, K={row_data[10]}")
+            log.info(f"[GoogleSheets] Row mapping: A={row_data[0]}, B={row_data[1]}, C-I={{...{captured_count}...}}, J={row_data[9]}")
             
             # Find next empty row by checking column A
             range_name = f"{self.sheet_tab}!A:A"
@@ -226,7 +211,7 @@ class GoogleSheetsAdapter:
                         }
             
             # Append row with proper formatting
-            range_name = f"{self.sheet_tab}!A{next_row}:K{next_row}"
+            range_name = f"{self.sheet_tab}!A{next_row}:J{next_row}"
             log.info(f"[GoogleSheets] Updating range: {range_name}")
             
             response = self.service.spreadsheets().values().update(

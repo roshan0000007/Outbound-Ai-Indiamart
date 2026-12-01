@@ -430,39 +430,20 @@ class CallHandler:
                     # Prepare complete requirement payload with metadata
                     # CRITICAL: Preserve captured values exactly as extracted, only use N/A for truly missing fields
                     # 
-                    # Column Mapping to Google Sheets (11 columns):
+                    # Column Mapping to Google Sheets (10 columns):
                     #   A: call_session_id
-                    #   B: mobile_number (ARI caller ID)
-                    #   C: customer_provided_mobile_number (spoken by customer during call) ← NEW
-                    #   D: customer_name
-                    #   E: company_name
-                    #   F: location
-                    #   G: interested_products (comma-separated if array)
-                    #   H: required_quantity
-                    #   I: business_requirement
-                    #   J: bulk_and_other_requirements
-                    #   K: call_timestamp (ISO format)
-                    
-                    # 🔥 Get customer-provided mobile number from requirements
-                    # This is the number the customer spoke during the call (highest priority)
-                    customer_provided_mobile = ""
-                    if req_service:
-                        try:
-                            req_data = await req_service.get_requirements(call_id)
-                            if req_data:
-                                customer_provided_mobile = req_data.get("mobile_number", "")
-                                # Only use if different from ARI number (truly customer-provided)
-                                if customer_provided_mobile and customer_provided_mobile != mobile_number:
-                                    log.info(f"[GOOGLE-SHEETS] 📱 Customer-provided mobile: {customer_provided_mobile}")
-                                else:
-                                    customer_provided_mobile = ""  # Not truly customer-provided
-                        except Exception as e:
-                            log.debug(f"[GOOGLE-SHEETS] Error retrieving customer mobile: {e}")
-                    
+                    #   B: mobile_number (ARI caller ID or customer-provided)
+                    #   C: customer_name
+                    #   D: company_name
+                    #   E: location
+                    #   F: interested_products (comma-separated if array)
+                    #   G: required_quantity
+                    #   H: business_requirement
+                    #   I: bulk_and_other_requirements
+                    #   J: call_timestamp (ISO format)
                     sheets_payload = {
                         "call_session_id": call_session_id,
                         "mobile_number": mobile_number,
-                        "customer_provided_mobile_number": customer_provided_mobile if customer_provided_mobile else "N/A",
                         "customer_name": requirements.get("customer_name", "N/A"),
                         "company_name": requirements.get("company_name", "N/A"),
                         "location": requirements.get("location", "N/A"),
