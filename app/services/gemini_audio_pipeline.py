@@ -856,6 +856,7 @@ async def create_gemini_audio_session(
     language: Optional[str] = None,
     system_prompt: Optional[str] = None,
     media_session=None,
+    hangup_callback: Optional[Callable[[str], None]] = None,
 ) -> Optional[GeminiAudioSession]:
     try:
         async with _sessions_lock:
@@ -867,10 +868,31 @@ async def create_gemini_audio_session(
             session = GeminiAudioSession(call_id, language=preselected)
             if media_session is not None:
                 session.attach_media(media_session)
+            
+            # ✅ CRITICAL FIX: Set hangup callback
+            # This callback is invoked by on_call_complete() after closing message finishes
+            # and RTP TX queue drains (caller has heard the closing)
+            if hangup_callback:
+                session.hangup_callback = hangup_callback
+                log.info(f"[Gemini Audio] Hangup callback registered for {call_id}")
+            else:
+                # Set default hangup if no callback provided
+                async def default_hangup(cid: str) -> None:
+                    """Default hangup: use ARI transport"""
+                    try:
+                        log.info(f"[Gemini Audio] Default hangup triggered for {cid}")
+                        from ..transport.asterisk import hangup_channel
+                        await hangup_channel(cid)
+                    except Exception as e:
+                        log.error(f"[Gemini Audio] Default hangup error: {e}")
+                
+                session.hangup_callback = default_hangup
+                log.info(f"[Gemini Audio] Default hangup callback set for {call_id}")
 
             if await session.initialize_session(system_prompt):
                 _audio_sessions[call_id] = session
                 log.info(f"[Gemini Audio] Audio session created: {call_id}")
+                log.info(f"[Gemini Audio]    ├─ Hangup callback: {'✅ Registered' if hangup_callback else '✅ Default (ARI transport)'}")
                 return session
 
             log.error("[Gemini Audio] Failed to create audio session")
