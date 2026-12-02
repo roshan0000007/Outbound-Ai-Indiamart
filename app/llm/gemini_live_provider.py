@@ -1236,7 +1236,7 @@ async def _generate_fallback_tts_audio(text: str, language_code: str = "en") -> 
         language_code: Language code (e.g., "en" for English, "hi" for Hindi)
     
     Returns:
-        Audio bytes in WAV format (8000 Hz, 16-bit mono PCM), or None if synthesis fails
+        Audio bytes in PCM16 format (at configured SARVAM_TTS_SAMPLE_RATE), or None if synthesis fails
     """
     try:
         import aiohttp
@@ -1259,7 +1259,7 @@ async def _generate_fallback_tts_audio(text: str, language_code: str = "en") -> 
         }
         target_lang = lang_map.get(language_code, "en-IN")
         
-        # Prepare Sarvam TTS request
+        # Prepare Sarvam TTS request with tuned parameters for natural, warm voice
         url = "https://api.sarvam.ai/text-to-speech"
         headers = {
             "api-subscription-key": SARVAM_API_KEY,
@@ -1269,12 +1269,17 @@ async def _generate_fallback_tts_audio(text: str, language_code: str = "en") -> 
             "text": text,
             "target_language_code": target_lang,
             "model": SARVAM_TTS_MODEL,
-            "speaker": SARVAM_DEFAULT_VOICE,
-            "speech_sample_rate": SARVAM_TTS_SAMPLE_RATE,
-            "enable_preprocessing": True
+            "speaker": SARVAM_DEFAULT_VOICE,  # meera/priya/pavithra - meera sounds warmer
+            "speech_sample_rate": SARVAM_TTS_SAMPLE_RATE,  # 16000 Hz for crisp, natural quality (not robotic 8000 Hz)
+            "enable_preprocessing": True,
+            # Tuning parameters for natural conversational pace
+            "pace": 1.08,  # Slightly brisk, confident pace (not slow/robotic)
+            "pitch": 0.0,  # Neutral pitch (0.0 is natural, negatives lower, positives higher)
+            "loudness": 1.15,  # 15% louder for phone clarity without distortion
         }
         
-        log.info(f"[Fallback-TTS] Calling Sarvam AI TTS (bulbul:v3) for {target_lang}...")
+        log.info(f"[Fallback-TTS] Calling Sarvam AI TTS (bulbul:v3) for {target_lang} @ {SARVAM_TTS_SAMPLE_RATE}Hz...")
+        log.info(f"[Fallback-TTS]    Voice: {SARVAM_DEFAULT_VOICE}, Pace: 1.08 (brisk), Loudness: 1.15")
         
         async with aiohttp.ClientSession() as session:
             async with session.post(url, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=10)) as resp:
@@ -1293,25 +1298,48 @@ async def _generate_fallback_tts_audio(text: str, language_code: str = "en") -> 
                 audio_base64 = response_data["audios"][0]
                 audio_bytes = base64.b64decode(audio_base64)
                 
-                # Sarvam returns WAV format - extract PCM if needed
+                # Sarvam returns WAV format - properly parse to extract pure PCM16
                 try:
                     wav_file = io.BytesIO(audio_bytes)
                     with wave.open(wav_file, 'rb') as wav:
+                        # Read the WAV header to get true sample rate
                         sample_rate = wav.getframerate()
                         channels = wav.getnchannels()
+                        num_frames = wav.getnframes()
                         
-                        # Read PCM data
-                        pcm_data = wav.readframes(wav.getnframes())
+                        # Read pure PCM data (skips WAV header automatically)
+                        pcm_data = wav.readframes(num_frames)
                         
-                        # If not 8000 Hz, we need to resample (but for now assume Sarvam returns 8000 Hz)
+                        log.info(f"[Fallback-TTS] WAV parsed: {sample_rate}Hz, {channels}ch, {num_frames} frames")
+                        log.info(f"[Fallback-TTS] Extracted {len(pcm_data)} bytes pure PCM16 from WAV")
+                        
+                        # If Sarvam returned different sample rate than requested, resample to requested rate
                         if sample_rate != SARVAM_TTS_SAMPLE_RATE:
-                            log.warning(f"[Fallback-TTS] Sarvam returned {sample_rate}Hz (expected {SARVAM_TTS_SAMPLE_RATE}Hz)")
+                            log.info(f"[Fallback-TTS] Resampling {sample_rate}Hz → {SARVAM_TTS_SAMPLE_RATE}Hz")
+                            try:
+                                # Use audioop to resample
+                                resampled_pcm, _ = audioop.ratecv(
+                                    pcm_data,
+                                    2,  # bytes per sample (16-bit = 2 bytes)
+                                    channels,  # number of channels
+                                    sample_rate,  # input sample rate
+                                    SARVAM_TTS_SAMPLE_RATE,  # target sample rate
+                                    None  # state (None for default)
+                                )
+                                log.info(f"[Fallback-TTS] ✅ Resampled: {len(pcm_data)} bytes → {len(resampled_pcm)} bytes")
+                                pcm_data = resampled_pcm
+                                sample_rate = SARVAM_TTS_SAMPLE_RATE
+                            except Exception as resample_err:
+                                log.warning(f"[Fallback-TTS] Resampling failed: {resample_err}, using original rate")
                         
-                        log.info(f"[Fallback-TTS] Sarvam generated {len(pcm_data)} bytes audio ({sample_rate}Hz, {channels} ch)")
+                        # Calculate true duration based on actual sample rate
+                        duration_sec = len(pcm_data) / (sample_rate * 2)
+                        log.info(f"[Fallback-TTS] ✅ Sarvam generated {len(pcm_data)} bytes PCM16 @ {sample_rate}Hz ({duration_sec:.2f}s duration)")
+                        
                         return pcm_data
                         
                 except Exception as wav_err:
-                    log.warning(f"[Fallback-TTS] WAV parsing failed, returning raw audio: {wav_err}")
+                    log.warning(f"[Fallback-TTS] WAV parsing failed: {wav_err}, returning raw audio")
                     return audio_bytes
         
     except ImportError:
@@ -1898,12 +1926,28 @@ class GeminiLiveProvider:
                                             fallback_audio = await _generate_fallback_tts_audio(transfer_msg_text, state["lang"])
                                             
                                             if fallback_audio and len(fallback_audio) > 0:
-                                                log.info(f"[Gemini Live] ✅ Fallback TTS generated {len(fallback_audio)} bytes PCM16 @ 8000Hz")
+                                                log.info(f"[Gemini Live] ✅ Fallback TTS generated {len(fallback_audio)} bytes PCM16")
                                                 
                                                 # Send fallback audio to media session via RTP TX queue
                                                 media_session = state.get("media_session")
                                                 if media_session:
                                                     try:
+                                                        # 🔴 CRITICAL: Resample from Sarvam sample rate (16kHz) to 8kHz for RTP
+                                                        from ..core.config import SARVAM_TTS_SAMPLE_RATE
+                                                        
+                                                        if SARVAM_TTS_SAMPLE_RATE != 8000:
+                                                            log.info(f"[Gemini Live] Resampling {SARVAM_TTS_SAMPLE_RATE}Hz → 8000Hz for RTP")
+                                                            pcm_8k, _ = audioop.ratecv(
+                                                                fallback_audio,
+                                                                2,  # bytes per sample (16-bit = 2 bytes)
+                                                                1,  # channels (mono)
+                                                                SARVAM_TTS_SAMPLE_RATE,  # input sample rate
+                                                                8000,  # target sample rate for RTP
+                                                                None  # state
+                                                            )
+                                                            log.info(f"[Gemini Live] ✅ Resampled: {len(fallback_audio)} bytes @ {SARVAM_TTS_SAMPLE_RATE}Hz → {len(pcm_8k)} bytes @ 8000Hz")
+                                                            fallback_audio = pcm_8k
+                                                        
                                                         # 🔴 CRITICAL: Convert PCM16 to mu-law for RTP transmission
                                                         ulaw_audio = audioop.lin2ulaw(fallback_audio, 2)
                                                         log.info(f"[Gemini Live] ✅ Converted {len(fallback_audio)} bytes PCM16 → {len(ulaw_audio)} bytes µ-law")
@@ -1915,13 +1959,13 @@ class GeminiLiveProvider:
                                                             ulaw_audio = ulaw_audio + (b'\xff' * padding_needed)
                                                             log.debug(f"[Gemini Live] Padded µ-law audio with {padding_needed} bytes to frame-align")
                                                         
-                                                        # Calculate exact playback duration
+                                                        # Calculate exact playback duration (at 8000 Hz)
                                                         # µ-law at 8000 Hz: 1 byte = 1 sample, 8000 samples per second
                                                         audio_duration_sec = len(ulaw_audio) / 8000.0
                                                         total_wait_sec = audio_duration_sec + 0.5  # Add 500ms buffer for transmission
                                                         
-                                                        log.info(f"[Gemini Live] 📤 Queueing {len(ulaw_audio)} bytes µ-law audio ({audio_duration_sec:.2f}s duration) to RTP TX")
-                                                        log.info(f"[Gemini Live]    Will wait {total_wait_sec:.2f}s before triggering transfer")
+                                                        log.info(f"[Gemini Live] 📤 Queueing {len(ulaw_audio)} bytes µ-law audio ({audio_duration_sec:.2f}s natural speed) to RTP TX")
+                                                        log.info(f"[Gemini Live]    Waiting {total_wait_sec:.2f}s for full playback before transfer")
                                                         
                                                         # Send audio to media_session
                                                         # Note: send_audio_response calculates max_playback_wait internally
@@ -1934,10 +1978,10 @@ class GeminiLiveProvider:
                                                         # After TX queue drains, wait for the full audio duration to play
                                                         # This ensures caller hears the ENTIRE message before transfer
                                                         wait_time = min(total_wait_sec, 25.0)  # Cap at 25s max
-                                                        log.info(f"[Gemini Live] ⏳ TX queue drained, waiting additional {wait_time:.2f}s for audio playback")
+                                                        log.info(f"[Gemini Live] ⏳ TX queue drained, waiting additional {wait_time:.2f}s for natural-speed audio playback")
                                                         await asyncio.sleep(wait_time)
                                                         
-                                                        log.info(f"[Gemini Live] ✅ Fallback transfer audio fully played ({audio_duration_sec:.2f}s) - proceeding with transfer")
+                                                        log.info(f"[Gemini Live] ✅ Fallback transfer audio fully played ({audio_duration_sec:.2f}s at natural speed) - proceeding with transfer")
                                                         state["transfer_audio"] = len(ulaw_audio)
                                                     except Exception as media_err:
                                                         log.error(f"[Gemini Live] Error sending fallback audio to media session: {media_err}", exc_info=True)

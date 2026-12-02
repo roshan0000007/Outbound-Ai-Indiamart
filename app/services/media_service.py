@@ -544,25 +544,30 @@ class MediaSession:
             if wait_for_completion:
                 await self._wait_for_tx_drain(max_playback_wait)
 
-                from ..services.intelligent_beep_manager import get_intelligent_beep_manager, BeepContext
-                beep_manager = get_intelligent_beep_manager()
-                if beep_manager and add_beep_after:
-                    should_beep = await beep_manager.should_play_beep(
-                        self.config.call_id,
-                        BeepContext.NORMAL_CONVERSATION
-                    )
-                    if should_beep:
-                        from ..core.config import (
-                            BEEP_AFTER_RESPONSE_DURATION_MS,
-                            BEEP_AFTER_RESPONSE_FREQUENCY_HZ,
-                            BEEP_AFTER_RESPONSE_AMPLITUDE,
+                # Wrap optional beep manager import in try/except to handle missing module gracefully
+                try:
+                    from ..services.intelligent_beep_manager import get_intelligent_beep_manager, BeepContext
+                    beep_manager = get_intelligent_beep_manager()
+                    if beep_manager and add_beep_after:
+                        should_beep = await beep_manager.should_play_beep(
+                            self.config.call_id,
+                            BeepContext.NORMAL_CONVERSATION
                         )
-                        await self._queue_beep(
-                            frequency_hz=BEEP_AFTER_RESPONSE_FREQUENCY_HZ,
-                            duration_ms=BEEP_AFTER_RESPONSE_DURATION_MS,
-                            amplitude=BEEP_AFTER_RESPONSE_AMPLITUDE,
-                        )
-                    await beep_manager.log_beep_event(self.config.call_id, BeepContext.NORMAL_CONVERSATION, should_beep)
+                        if should_beep:
+                            from ..core.config import (
+                                BEEP_AFTER_RESPONSE_DURATION_MS,
+                                BEEP_AFTER_RESPONSE_FREQUENCY_HZ,
+                                BEEP_AFTER_RESPONSE_AMPLITUDE,
+                            )
+                            await self._queue_beep(
+                                frequency_hz=BEEP_AFTER_RESPONSE_FREQUENCY_HZ,
+                                duration_ms=BEEP_AFTER_RESPONSE_DURATION_MS,
+                                amplitude=BEEP_AFTER_RESPONSE_AMPLITUDE,
+                            )
+                        await beep_manager.log_beep_event(self.config.call_id, BeepContext.NORMAL_CONVERSATION, should_beep)
+                except (ImportError, AttributeError) as e:
+                    log.debug(f"[MEDIA-SESSION] Optional beep manager not available: {e}")
+                    # Continue without beep - this is not critical
 
             from ..core.config import AUDIO_MUTING_POST_TTS_CLEAR_DELAY_MS
             if AUDIO_MUTING_ENABLED:

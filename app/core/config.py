@@ -388,8 +388,8 @@ DB_WORKERS = int(os.getenv("DB_WORKERS", "70"))
 # ═══════════════════════════════════════════════════════════
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
 SARVAM_TTS_MODEL = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")
-SARVAM_TTS_SAMPLE_RATE = int(os.getenv("SARVAM_TTS_SAMPLE_RATE", "8000"))
-SARVAM_DEFAULT_VOICE = os.getenv("SARVAM_DEFAULT_VOICE", "priya")
+SARVAM_TTS_SAMPLE_RATE = int(os.getenv("SARVAM_TTS_SAMPLE_RATE", "16000"))  # Changed from 8000 to 16000 for better quality
+SARVAM_DEFAULT_VOICE = os.getenv("SARVAM_DEFAULT_VOICE", "meera")  # Changed from priya to meera for warmer voice
 
 # ═══════════════════════════════════════════════════════════
 # TRANSFER MESSAGE CONFIGURATION
