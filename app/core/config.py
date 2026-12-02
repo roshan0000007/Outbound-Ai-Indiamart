@@ -394,5 +394,5 @@ SARVAM_DEFAULT_VOICE = os.getenv("SARVAM_DEFAULT_VOICE", "meera")  # Changed fro
 # ═══════════════════════════════════════════════════════════
 # TRANSFER MESSAGE CONFIGURATION
 # ═══════════════════════════════════════════════════════════
-TRANSFER_MESSAGE_EN = os.getenv("TRANSFER_MESSAGE_EN", "Sure, I will connect you with our sales specialist who can assist you with pricing and detailed information. Please hold on while I transfer your call.")
-TRANSFER_MESSAGE_HI = os.getenv("TRANSFER_MESSAGE_HI", "ज़रूर, मैं आपकी कॉल हमारी सेल्स टीम के विशेषज्ञ से कनेक्ट कर रहा हूँ जो आपको कीमत और पूरी जानकारी दे पाएंगे। कृपया लाइन पर बने रहें, मैं आपकी कॉल ट्रांसफर कर रहा हूँ।")
+TRANSFER_MESSAGE_EN = os.getenv("TRANSFER_MESSAGE_EN", "Thank you so much for all those details! I really appreciate it. So now I'm going to connect you with our sales specialist who'll talk through the pricing and everything else with you. Just give me one second while I transfer you over. You'll be in great hands!")
+TRANSFER_MESSAGE_HI = os.getenv("TRANSFER_MESSAGE_HI", "धन्यवाद सभी जानकारी के लिए! मैं सच में आपकी मदद करना चाहती हूँ। अब मैं आपको हमारे सेल्स स्पेशलिस्ट से कनेक्ट कर रही हूँ जो आपको कीमत और सब कुछ समझाएंगे। बस एक सेकंड लगेगा। आप बिल्कुल सही हाथों में होंगे!")

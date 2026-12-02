@@ -1273,13 +1273,14 @@ async def _generate_fallback_tts_audio(text: str, language_code: str = "en") -> 
             "speech_sample_rate": SARVAM_TTS_SAMPLE_RATE,  # 16000 Hz for crisp, natural quality (not robotic 8000 Hz)
             "enable_preprocessing": True,
             # Tuning parameters for natural conversational pace
-            "pace": 1.08,  # Slightly brisk, confident pace (not slow/robotic)
-            "pitch": 0.0,  # Neutral pitch (0.0 is natural, negatives lower, positives higher)
-            "loudness": 1.15,  # 15% louder for phone clarity without distortion
+            # For transfer message: slightly SLOWER (0.95) for warmth and importance
+            "pace": 0.95,  # Slightly slower than normal (not brisk) - this is important information
+            "pitch": -0.05,  # Slightly lower pitch for warmth and professionalism
+            "loudness": 1.2,  # 20% louder for phone clarity and emphasis
         }
         
         log.info(f"[Fallback-TTS] Calling Sarvam AI TTS (bulbul:v3) for {target_lang} @ {SARVAM_TTS_SAMPLE_RATE}Hz...")
-        log.info(f"[Fallback-TTS]    Voice: {SARVAM_DEFAULT_VOICE}, Pace: 1.08 (brisk), Loudness: 1.15")
+        log.info(f"[Fallback-TTS]    Voice: {SARVAM_DEFAULT_VOICE}, Pace: 0.95 (warm & smooth), Pitch: -0.05 (warm), Loudness: 1.2")
         
         async with aiohttp.ClientSession() as session:
             async with session.post(url, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=10)) as resp:
@@ -1800,12 +1801,42 @@ class GeminiLiveProvider:
                     # Use turn_complete=False to allow Gemini to generate response
                     transfer_msg = transfer_instruction(state["lang"])
                     
+                    # Prepare natural transfer message instructions
+                    if state["lang"] == "en":
+                        transfer_prompt = (
+                            f"🎯 TRANSFER MESSAGE - Deliver with warmth and genuine care:\n"
+                            f"Say this naturally, with Kore's warm, professional voice:\n\n"
+                            f"{transfer_msg}\n\n"
+                            f"Delivery Guidelines:\n"
+                            f"- Warm, conversational tone (like you genuinely want to help)\n"
+                            f"- Natural pauses between phrases (sounds like a real conversation)\n"
+                            f"- Show warmth and confidence\n"
+                            f"- Slightly slower than normal (this information matters)\n"
+                            f"- Positive, reassuring ending (they're in good hands)\n"
+                            f"- Use Kore voice consistently\n\n"
+                            f"This is your goodbye - make it warm and professional."
+                        )
+                    else:  # Hindi
+                        transfer_prompt = (
+                            f"🎯 ट्रांसफर मैसेज - गर्मी और देखभाल के साथ दें:\n"
+                            f"इसे प्राकृतिक रूप से कहें, Kore की गर्म, पेशेवर आवाज़ में:\n\n"
+                            f"{transfer_msg}\n\n"
+                            f"डिलीवरी दिशानिर्देश:\n"
+                            f"- गर्म, बातचीत वाला लहजा (सच में मदद करना चाहते हैं)\n"
+                            f"- वाक्यांशों के बीच प्राकृतिक विराम\n"
+                            f"- गर्मी और आत्मविश्वास दिखाएँ\n"
+                            f"- थोड़ा धीमा (यह महत्वपूर्ण है)\n"
+                            f"- सकारात्मक, आश्वस्त समापन\n"
+                            f"- Kore आवाज़ का उपयोग करें\n\n"
+                            f"यह आपकी विदाई है - इसे गर्म और पेशेवर बनाएँ।"
+                        )
+                    
                     await live.send_client_content(
-                        turns=types.Content(role="user", parts=[types.Part(text=f"Say this: {transfer_msg}")]),
+                        turns=types.Content(role="user", parts=[types.Part(text=transfer_prompt)]),
                         turn_complete=False  # ← CRITICAL: Allow Gemini time to respond with audio
                     )
                     
-                    log.info(f"[Gemini Live] ✅ Transfer message sent - waiting for audio response...")
+                    log.info(f"[Gemini Live] ✅ Transfer message sent - waiting for warm, natural audio response...")
                     
                 except Exception as transfer_err:
                     log.error(f"[Gemini Live] Error triggering transfer message: {transfer_err}")
