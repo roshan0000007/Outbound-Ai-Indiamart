@@ -808,41 +808,13 @@ def closing_instruction(lang: str) -> str:
 
 
 def transfer_instruction(lang: str) -> str:
-    """Direct transfer message using configured values.
-    
-    ENHANCED: Natural, smooth, real-agent-like delivery with Kore voice.
-    """
+    """Direct transfer message using configured values."""
     from ..core.config import TRANSFER_MESSAGE_EN, TRANSFER_MESSAGE_HI
     lang = normalize_call_language(lang)
-    
     if lang == LANG_EN:
-        transfer_msg = TRANSFER_MESSAGE_EN
-        voice_guidance = (
-            "🎯 TRANSFER MESSAGE - NATURAL DELIVERY:\n"
-            "- Use warm, conversational tone (like you're genuinely helping them)\n"
-            "- Include natural pauses between phrases for realistic delivery\n"
-            "- Speak with genuine gratitude and professionalism\n"
-            "- Show warmth and confidence in Kore voice\n"
-            "- Smooth, natural flow - like a real agent saying goodbye warmly\n"
-            "- Slightly slower than normal (this is important information)\n"
-            "- End on a positive, reassuring note\n\n"
-            f"MESSAGE: {transfer_msg}"
-        )
-    else:  # Hindi
-        transfer_msg = TRANSFER_MESSAGE_HI
-        voice_guidance = (
-            "🎯 ट्रांसफर मैसेज - प्राकृतिक डिलीवरी:\n"
-            "- गर्म, बातचीत वाले लहजे में बोलें (जैसे आप सच में उनकी मदद कर रहे हों)\n"
-            "- प्राकृतिक विराम रखें\n"
-            "- असली कृतज्ञता और पेशेवरता दिखाएँ\n"
-            "- Kore की आवाज़ में गर्मी और आत्मविश्वास दिखाएँ\n"
-            "- मसलन 'एक सेकंड लगेगा' पर प्राकृतिक रुकावट करें\n"
-            "- थोड़ा धीमा (यह महत्वपूर्ण जानकारी है)\n"
-            "- सकारात्मक, आश्वस्त नोट पर समाप्त करें\n\n"
-            f"संदेश: {transfer_msg}"
-        )
-    
-    return voice_guidance
+        return TRANSFER_MESSAGE_EN
+    else:
+        return TRANSFER_MESSAGE_HI
 
 
 def build_live_system_instruction(lang: str) -> str:
