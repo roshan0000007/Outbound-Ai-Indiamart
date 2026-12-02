@@ -733,6 +733,24 @@ def closing_instruction(lang: str) -> str:
     )
 
 
+def transfer_instruction(lang: str) -> str:
+    """Transfer instruction, sent when customer requests transfer to sales. Uses the current call language."""
+    lang = normalize_call_language(lang)
+    name = language_name(lang)
+    if lang == LANG_EN:
+        transfer_msg = "Sure, I will connect you with our sales specialist who can assist you with pricing and detailed information. Please hold on while I transfer your call."
+    else:
+        transfer_msg = "ज़रूर, मैं आपकी कॉल हमारी सेल्स टीम के विशेषज्ञ से कनेक्ट कर रहा हूँ जो आपको कीमत और पूरी जानकारी दे पाएंगे। कृपया लाइन पर बने रहें, मैं आपकी कॉल ट्रांसफर कर रहा हूँ।"
+    
+    return (
+        f"[SYSTEM INSTRUCTION] The customer has requested pricing/agent information. "
+        f"Speak only in {name}. "
+        f"Say this transfer message once, warmly and professionally, then stop: "
+        f"\"{transfer_msg}\" "
+        f"Do not ask any more questions."
+    )
+
+
 def build_live_system_instruction(lang: str) -> str:
     lang = normalize_call_language(lang)
     name = language_name(lang)

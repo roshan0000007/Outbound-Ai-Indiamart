@@ -1216,6 +1216,7 @@ from .live_prompt import (
     build_live_system_instruction,
     question_instruction,
     closing_instruction,
+    transfer_instruction,
     greeting_text as build_greeting_text,
     normalize_call_language,
     language_name,
@@ -1656,29 +1657,12 @@ class GeminiLiveProvider:
                     # Mark that we're in transfer state
                     state["pending_transfer"] = True
                     state["transfer_reason"] = transfer_reason
-                    state["transfer_message_sent"] = False  # Will set to True after Gemini responds with audio
-                    state["transfer_audio"] = 0  # Track bytes of transfer message audio received
+                    state["transfer_message_sent"] = False
+                    state["transfer_audio"] = 0
                     
-                    # Create a natural transfer instruction for Gemini to respond to
-                    # This is similar to how closing message works - we give Gemini instructions
-                    # and it generates the audio response
-                    if state['lang'] == 'hi':
-                        transfer_instruction = (
-                            "[SYSTEM] The customer has asked about pricing/agent. "
-                            "You MUST now respond with ONLY this transfer message in Hindi, in a professional tone: "
-                            '"ज़रूर, मैं आपकी कॉल हमारी सेल्स टीम के विशेषज्ञ से कनेक्ट कर रहा हूँ जो आपको '
-                            'कीमत और पूरी जानकारी दे पाएंगे। कृपया लाइन पर बने रहें, मैं आपकी कॉल ट्रांसफर कर रहा हूँ।"'
-                        )
-                    else:
-                        transfer_instruction = (
-                            "[SYSTEM] The customer has requested transfer to sales/agent. "
-                            "You MUST now respond with ONLY this transfer message in English, in a professional tone: "
-                            '"Sure, I will connect you with our sales specialist who can assist you with pricing and '
-                            'detailed information. Please hold on while I transfer your call."'
-                        )
-                    
-                    # Send as instruction with turn_complete=True to force Gemini response
-                    await send_instruction(live, transfer_instruction)
+                    # Send properly formatted transfer instruction to Gemini
+                    # Uses same format as closing_instruction for consistency
+                    await send_instruction(live, transfer_instruction(state["lang"]))
                     
                     log.info(f"[Gemini Live] ✅ Transfer message instruction sent to Gemini - waiting for audio response...")
                     
