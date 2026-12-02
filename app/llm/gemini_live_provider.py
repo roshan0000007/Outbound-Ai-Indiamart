@@ -1227,6 +1227,63 @@ INPUT_MIME = "audio/pcm;rate=16000"
 # Seconds to wait for the closing audio before ending the call anyway
 CLOSING_TIMEOUT_SEC = float(os.getenv("CLOSING_TIMEOUT_SEC", "30"))
 
+async def _generate_fallback_tts_audio(text: str, language_code: str = "en") -> Optional[bytes]:
+    """
+    Generate audio from text using Google Text-to-Speech API as fallback.
+    
+    Args:
+        text: The text to synthesize to audio
+        language_code: Language code (e.g., "en" for English, "hi" for Hindi)
+    
+    Returns:
+        Audio bytes in WAV format, or None if synthesis fails
+    """
+    try:
+        from google.cloud import texttospeech
+        from ..core.config import GOOGLE_APPLICATION_CREDENTIALS
+        
+        # Map language codes to full codes for TTS
+        lang_map = {
+            "en": "en-US",
+            "hi": "hi-IN",
+            "es": "es-ES",
+            "fr": "fr-FR",
+            "de": "de-DE"
+        }
+        full_lang_code = lang_map.get(language_code, "en-US")
+        
+        # Create TTS client
+        client = texttospeech.TextToSpeechClient()
+        
+        # Build request
+        synthesis_input = texttospeech.SynthesisInput(text=text)
+        voice = texttospeech.VoiceSelectionParams(
+            language_code=full_lang_code,
+            ssml_gender=texttospeech.SsmlVoiceGender.FEMALE
+        )
+        audio_config = texttospeech.AudioConfig(
+            audio_encoding=texttospeech.AudioEncoding.LINEAR16,
+            sample_rate_hertz=8000  # Match RTP frame rate
+        )
+        
+        # Perform TTS
+        response = client.synthesize_speech(
+            input=synthesis_input,
+            voice=voice,
+            audio_config=audio_config,
+            timeout=5.0
+        )
+        
+        log.info(f"[Fallback-TTS] Generated audio for '{text[:50]}...' in {full_lang_code}")
+        return response.audio_content
+        
+    except ImportError:
+        log.warning("[Fallback-TTS] Google Cloud Text-to-Speech library not installed")
+        return None
+    except Exception as e:
+        log.error(f"[Fallback-TTS] Error generating audio: {e}")
+        return None
+
 REFUSAL_PATTERNS = [
     "n/a", "not provided", "don't know", "dont know", "don't have", "dont have",
     "prefer not", "won't provide", "don't want to share", "not applicable",
@@ -1529,11 +1586,17 @@ class GeminiLiveProvider:
             """Mark the call as finished and notify once (idempotent)."""
             if state["closing_done"]:
                 return
-            state["closing_done"] = True
-            log.info(f"[Gemini Live] Call finishing: {reason}")
+            
             # FIX #1: Only call on_call_complete() for normal closing, NOT for transfers
             # Transfers have their own cleanup path and must NOT trigger dual hangup
             is_transfer = reason.startswith("TRANSFER:")
+            
+            # For transfer calls, only set closing_done if it's the first time
+            # For closing calls, always set it
+            if not is_transfer:
+                state["closing_done"] = True
+            
+            log.info(f"[Gemini Live] Call finishing: {reason}")
             if on_call_complete and not is_transfer:
                 try:
                     on_call_complete()
@@ -1652,22 +1715,29 @@ class GeminiLiveProvider:
                 transfer_reason = state.get('transfer_reason', 'other')
                 
                 try:
-                    log.info(f"[Gemini Live] 🔊 Sending transfer message to Gemini for audio generation...")
+                    log.info(f"[Gemini Live] 🔊 Triggering transfer message audio generation...")
                     
                     # Mark that we're in transfer state
                     state["pending_transfer"] = True
                     state["transfer_reason"] = transfer_reason
                     state["transfer_message_sent"] = False
                     state["transfer_audio"] = 0
+                    state["transfer_start_time"] = datetime.utcnow()  # Track when transfer started
                     
-                    # Send properly formatted transfer instruction to Gemini
-                    # Uses same format as closing_instruction for consistency
-                    await send_instruction(live, transfer_instruction(state["lang"]))
+                    # Send transfer message as a USER turn (not SYSTEM INSTRUCTION)
+                    # This way Gemini will respond with audio, not treat it as config
+                    # Use turn_complete=False to allow Gemini to generate response
+                    transfer_msg = transfer_instruction(state["lang"])
                     
-                    log.info(f"[Gemini Live] ✅ Transfer message instruction sent to Gemini - waiting for audio response...")
+                    await live.send_client_content(
+                        turns=types.Content(role="user", parts=[types.Part(text=f"Say this: {transfer_msg}")]),
+                        turn_complete=False  # ← CRITICAL: Allow Gemini time to respond with audio
+                    )
+                    
+                    log.info(f"[Gemini Live] ✅ Transfer message sent - waiting for audio response...")
                     
                 except Exception as transfer_err:
-                    log.error(f"[Gemini Live] Error sending transfer message: {transfer_err}")
+                    log.error(f"[Gemini Live] Error triggering transfer message: {transfer_err}")
                     finish_call(f"TRANSFER:{transfer_reason}")
 
             if new_lang:
@@ -1767,15 +1837,49 @@ class GeminiLiveProvider:
                                 stats["turns"] += 1
                                 state["turn_active"] = False
 
-                                # Check if this is the transfer message turn - if so, trigger transfer NOW
+                                # Check if this is the transfer message turn - if so, wait for audio BEFORE triggering transfer
                                 if state.get("pending_transfer"):
                                     log.info(f"[Gemini Live] Transfer message turn complete - transfer audio: {state.get('transfer_audio', 0)} bytes")
                                     # Transfer message audio has been played in the response above
                                     # Now we're ready to trigger the actual transfer
                                     if state.get("transfer_audio", 0) > 0:
                                         log.info(f"[Gemini Live] ✅ Transfer message audio received and played ({state['transfer_audio']} bytes)")
+                                        # Wait briefly for audio to fully drain to RTP before finishing
+                                        await asyncio.sleep(0.5)
+                                        log.info(f"[Gemini Live] ✅ Transfer audio drained - proceeding with call finishing")
                                     else:
-                                        log.warning(f"[Gemini Live] ⚠️ Transfer message generated but no audio received")
+                                        log.warning(f"[Gemini Live] ⚠️ Transfer message generated but no audio received - attempting fallback TTS...")
+                                        # Try to generate transfer message audio using fallback TTS
+                                        try:
+                                            transfer_msg_text = transfer_instruction(state["lang"])
+                                            fallback_audio = await _generate_fallback_tts_audio(transfer_msg_text, state["lang"])
+                                            
+                                            if fallback_audio and len(fallback_audio) > 0:
+                                                log.info(f"[Gemini Live] ✅ Fallback TTS generated {len(fallback_audio)} bytes")
+                                                
+                                                # Send fallback audio to media session
+                                                try:
+                                                    media_session = state.get("media_session")
+                                                    if media_session:
+                                                        await media_session.send_audio_response(
+                                                            fallback_audio,
+                                                            reset_rtp_state=True,
+                                                            wait_for_completion=True,
+                                                            max_playback_wait=3.0
+                                                        )
+                                                        log.info(f"[Gemini Live] ✅ Fallback transfer audio played and drained")
+                                                        state["transfer_audio"] = len(fallback_audio)
+                                                    else:
+                                                        log.warning(f"[Gemini Live] ⚠️ Media session not available for fallback audio playback")
+                                                except Exception as media_err:
+                                                    log.error(f"[Gemini Live] Error sending fallback audio to media session: {media_err}")
+                                            else:
+                                                log.warning(f"[Gemini Live] ⚠️ Fallback TTS generated no audio")
+                                        except Exception as fallback_err:
+                                            log.error(f"[Gemini Live] Fallback TTS error: {fallback_err}")
+                                        
+                                        # Proceed with transfer regardless (with or without fallback audio)
+                                        await asyncio.sleep(0.5)
                                     finish_call(f"TRANSFER:{state['transfer_reason']}")
                                     return
 
