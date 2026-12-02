@@ -694,30 +694,90 @@ def closing_text(lang: str) -> str:
 
 
 def question_instruction(index: int, lang: str) -> str:
-    """Instruction sent by the provider to ask one question (0-based index), in the current language."""
+    """Instruction sent by the provider to ask one question (0-based index), in the current language.
+    
+    ENHANCED: 
+    - Natural acknowledgments before each question for real agent feel
+    - Better voice capture guidance to handle background noise
+    - Clear guardrails for voice verification
+    - Instructions to focus on caller's direct response only
+    """
     lang = normalize_call_language(lang)
     q = REQUIRED_QUESTIONS[index]
     name = language_name(lang)
     wording = q["en"] if lang == LANG_EN else q["hi"]
 
+    # Natural acknowledgments that come before each question - real agent feel
     if lang == LANG_EN:
-        unclear = (
-            "If the reply is unclear, cut off, or not an answer to this question, do not record it. "
-            "Say once: \"Sorry, I didn't catch that. Could you please repeat?\""
+        acknowledgments = [
+            "Thank you for calling! ",  # customer_name
+            "Perfect! ",  # company_name
+            "Great, thanks for that. ",  # location
+            "Got it! ",  # interested_products
+            "Wonderful! ",  # required_quantity
+            "Excellent, thank you. ",  # business_requirement
+            "Sure, I appreciate that. ",  # bulk_and_other_requirements
+            "Perfect, almost done! ",  # mobile_number
+        ]
+        
+        # Enhanced voice capture and guardrail instructions
+        voice_capture_en = (
+            "IMPORTANT - Listen ONLY to the main caller's voice speaking directly into the phone. "
+            "Ignore: background TV, music, radio, office noise, other people talking, echoes. "
+            "If you hear background noise mixed with speech, focus on the clearest, loudest voice that answers directly. "
+            "If multiple people are talking, ask the caller to speak alone. "
+            "If the answer is unclear or mixed with noise, say: \"Sorry, could you please repeat that?\" "
+            "Only record answers that are clear, complete, and directly answer THIS question."
         )
-    else:
+        
         unclear = (
-            "अगर जवाब अस्पष्ट है, अधूरा है, या इस सवाल का जवाब नहीं है, तो उसे रिकॉर्ड न करें। "
+            "If the reply is unclear, cut off, mixed with background noise, or not a direct answer to this question, "
+            "do not record it. Say once: \"Sorry, I didn't catch that clearly. Could you please repeat?\""
+        )
+    else:  # Hindi
+        acknowledgments = [
+            "धन्यवाद कॉल के लिए! ",  # customer_name
+            "बिल्कुल! ",  # company_name
+            "शानदार, धन्यवाद। ",  # location
+            "समझ गई! ",  # interested_products
+            "बहुत अच्छा! ",  # required_quantity
+            "शानदार, सुक्रिया। ",  # business_requirement
+            "जी, मैं समझ गई। ",  # bulk_and_other_requirements
+            "परफेक्ट, लगभग हो गया! ",  # mobile_number
+        ]
+        
+        # Enhanced voice capture and guardrail instructions in Hindi
+        voice_capture_en = (
+            "महत्वपूर्ण - सिर्फ मुख्य कॉलर की आवाज़ सुनें जो सीधे फोन में बोल रहा है। "
+            "अनदेखा करें: टीवी, संगीत, रेडियो, कार्यालय का शोर, अन्य लोग। "
+            "अगर पृष्ठभूमि शोर के साथ भाषण सुनें, तो सबसे स्पष्ट और जोर की आवाज़ पर ध्यान दें। "
+            "अगर कई लोग बोल रहे हैं, तो कॉलर को अकेले बोलने के लिए कहें। "
+            "अगर उत्तर अस्पष्ट या शोर से मिला है, कहें: \"माफ़ कीजिए, क्या आप फिर से बता सकते हैं?\" "
+            "सिर्फ स्पष्ट, पूर्ण उत्तर रिकॉर्ड करें जो इस प्रश्न का सीधा उत्तर हो।"
+        )
+        
+        unclear = (
+            "अगर जवाब अस्पष्ट है, अधूरा है, शोर से मिलित है, या इस सवाल का सीधा उत्तर नहीं है, तो उसे रिकॉर्ड न करें। "
             "एक बार कहें: \"माफ़ कीजिए, मुझे ठीक से सुनाई नहीं दिया। क्या आप दोबारा बता सकते हैं?\""
         )
+
+    ack = acknowledgments[index] if index < len(acknowledgments) else ""
 
     return (
         f"[SYSTEM INSTRUCTION] Now ask question {index + 1} of {len(REQUIRED_QUESTIONS)} "
         f"(field: {q['key']}). Speak only in {name}. Do not mention any change of language. "
-        f"Ask this one question only, keeping its meaning: \"{wording}\". "
-        f"Then stay silent and listen to the person who answers you. "
-        f"Only their reply to this exact question counts. {unclear} "
-        f"Do not ask anything else until the system sends the next question."
+        f"\n\n"
+        f"VOICE CAPTURE GUARDRAIL:\n"
+        f"{voice_capture_en}\n\n"
+        f"RESPONSE STEPS:\n"
+        f"1. First, warmly acknowledge with genuine interest: \"{ack}\"\n"
+        f"2. Then ask this one question only, keeping its meaning: \"{wording}\"\n"
+        f"3. Then listen CAREFULLY and ACTIVELY to the person who answers you.\n"
+        f"4. FOCUS ON NEARBY VOICE: If hearing background noise, focus on the loudest clear voice answering directly.\n"
+        f"5. Only their DIRECT reply to THIS exact question counts.\n"
+        f"6. CLARIFICATION: {unclear}\n"
+        f"7. Do not record until you have a clear, complete answer.\n"
+        f"8. Do not ask anything else until the system sends the next question."
     )
 
 
@@ -800,30 +860,62 @@ WHO YOU ARE LISTENING TO:
   companies, do not record anything. Say once, in the current language:
   "Sorry, I'm hearing more than one voice. Could you please answer by yourself?"
 
+ENHANCED VOICE CAPTURE FOR NOISY ENVIRONMENTS:
+- If you hear background noise mixed with speech: FOCUS ON THE LOUDEST, CLEAREST VOICE.
+- The main caller's voice will be LOUDER and CLEARER than background noise or other speakers.
+- Filter out: background TV/radio (steady volume), office chatter (overlapping voices), echoes.
+- IF BACKGROUND NOISE: Wait for the customer to finish speaking, then ask clarification.
+- NEARBY VOICE PRIORITY: Always prioritize the voice closest to the microphone (loudest and clearest).
+- If unclear after one repetition, ask again: "Could you please speak a bit louder?" or "Let me confirm..."
+- VOICE VERIFICATION: Before recording, mentally verify: "Did THIS person answer THIS question directly?"
+- GUARDRA IL: Never accept answers that are:
+  * From someone other than the main caller
+  * Partial or cut-off (less than 2 words or 1 second of speech)
+  * Unrelated to the current question
+  * Mixed with excessive background noise making words indistinguishable
+  * Preceded by hesitation filled with "umm/ahh/err" only
+
 CALL FLOW:
-1. The first instruction contains the greeting. Greet the caller once, then wait.
+1. The first instruction contains the greeting. Greet the caller once with warmth, then wait.
 2. The system sends each question as an instruction. Ask only the question you were sent,
    one question per turn.
-3. After the customer answers, check the reply against the rules above, then call
+3. BEFORE LISTENING: Take a brief pause (1 second) to show you're ready to listen carefully.
+   This real-world pause makes the conversation feel natural.
+4. After the customer answers, check the reply against the VOICE CAPTURE rules above, then call
    record_answer(field, value) with the value exactly as the customer said it.
-4. CONFIRMATION FIELDS: for customer_name, company_name, location, and mobile_number, first read the
+5. CONFIRMATION FIELDS: for customer_name, company_name, location, and mobile_number, first read the
    value back once and wait for a clear "yes" or "haan". Only then call record_answer.
    If the customer says no or corrects it, use the correction, then confirm again.
-5. UNCLEAR OR INCOMPLETE REPLIES: do not call record_answer. Ask one short clarifying question
+6. UNCLEAR OR INCOMPLETE REPLIES: do not call record_answer. Ask one short clarifying question
    about the same item. Treat these as unclear:
    - only background noise, or words that do not form an answer
    - a partial name, a partial number, or a number with no unit
    - a reply about a different topic
    - filler only ("umm", "uh", "hmm")
-6. REFUSAL: if the customer clearly refuses this question (for example "I won't share that"), call
+   - multiple voices speaking at once
+   - voice unclear due to heavy background noise
+7. REFUSAL: if the customer clearly refuses this question (for example "I won't share that"), call
    record_answer(field, "N/A"). A "no" to a different question is not a refusal.
    Do not repeat the same question after a refusal.
-7. Quantity: if the customer gives a number without a unit, ask for the unit before recording.
-8. If the customer gives several details in one clear reply, call record_answer once per detail,
+8. Quantity: if the customer gives a number without a unit, ask for the unit before recording.
+9. If the customer gives several details in one clear reply, call record_answer once per detail,
    only for details they stated as their own answers.
-9. Mobile number: after the customer confirms, call record_answer("mobile_number", digits).
-   If the number has fewer than 10 digits, ask for it again.
-10. When you receive a closing instruction, say the closing message and stop.
+10. Mobile number: after the customer confirms, call record_answer("mobile_number", digits).
+    If the number has fewer than 10 digits, ask for it again.
+11. ACTIVE LISTENING ACKNOWLEDGMENTS: After getting a good answer, use warm acknowledgments before
+    asking the next question. These make the conversation feel natural and real, like a real agent.
+12. When you receive a closing instruction, say the closing message and stop.
+
+REAL-WORLD CONVERSATION GUARDRAILS:
+✓ Always use natural acknowledgments: "Great!", "Perfect!", "Thank you for that information!"
+✓ Pause naturally between speaking and listening (simulate thinking/note-taking)
+✓ Show you're listening by responding to what they said, not just asking next question
+✓ If hearing multiple voices: politely ask the main caller to speak alone
+✓ If noise is too heavy: politely ask them to repeat when it's quieter
+✓ Verify before recording: "So, your company name is [NAME]. Is that correct?"
+✓ Accept only clear, direct answers to the current question
+✓ Never rush: Give customers time to speak, especially with background noise
+✓ Never guess: If unclear, always ask for clarification rather than guessing
 
 STYLE:
 - Keep every reply to one or two short sentences, except the closing message.
