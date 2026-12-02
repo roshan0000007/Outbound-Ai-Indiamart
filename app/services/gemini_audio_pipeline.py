@@ -828,38 +828,37 @@ class GeminiAudioSession:
                         call_language=language,
                     )
 
-                # Check if this was a transfer - Gemini provider will have set internal state
-                # We can check the gemini_provider's session state
-                is_transfer = False
-                if hasattr(self.gemini_provider, 'session') and self.gemini_provider.session:
-                    # Check if transfer was marked in the session
-                    is_transfer = self.gemini_provider.session.get('transfer_message_sent', False)
-                
-                if is_transfer and response_audio:
-                    log.info(f"[Gemini Audio] Transfer detected - transfer message was played by Gemini")
-                    # The transfer message audio is already in response_audio and was played
-                    # Now we need to trigger the actual transfer to sales queue
-                    try:
-                        log.info(f"[Gemini Audio] Initiating transfer to sales queue via ARI continueInDialplan...")
-                        from ..services.call_transfer_service import get_call_transfer_service
-                        
-                        transfer_service = get_call_transfer_service()
-                        if transfer_service:
-                            # Execute ARI transfer using the proper continueInDialplan method
-                            # Message was already played by Gemini, so we just trigger the transfer
-                            transfer_success, error = await transfer_service._execute_ari_transfer(
-                                call_id=self.call_id,
-                                ari_client=None  # Service will use the global ARI client
-                            )
+                # Check if this was a transfer - check the state machine
+                from ..services.call_state_machine import get_state_machine
+                try:
+                    state_machine = get_state_machine(self.call_id)
+                    if state_machine and state_machine.is_in_transfer_sequence():
+                        log.info(f"[Gemini Audio] Transfer detected via state machine - transfer message was played")
+                        # The transfer message audio has already been played by Gemini
+                        # Now we need to trigger the actual transfer to sales queue
+                        try:
+                            log.info(f"[Gemini Audio] Initiating ARI continueInDialplan for transfer...")
+                            from ..services.call_transfer_service import get_call_transfer_service
                             
-                            if transfer_success:
-                                log.info(f"[Gemini Audio] ✅ Call successfully transferred to sales queue")
+                            transfer_service = get_call_transfer_service()
+                            if transfer_service:
+                                # Execute ARI transfer using the proper continueInDialplan method
+                                # Message was already played by Gemini, so we just execute the ARI part
+                                transfer_success, error = await transfer_service._execute_ari_transfer(
+                                    call_id=self.call_id,
+                                    ari_client=None  # Service will use the global ARI client
+                                )
+                                
+                                if transfer_success:
+                                    log.info(f"[Gemini Audio] ✅ Call successfully transferred to sales queue via ARI")
+                                else:
+                                    log.error(f"[Gemini Audio] ❌ ARI transfer failed: {error}")
                             else:
-                                log.error(f"[Gemini Audio] ❌ ARI transfer failed: {error}")
-                        else:
-                            log.warning("[Gemini Audio] Transfer service not available")
-                    except Exception as transfer_err:
-                        log.error(f"[Gemini Audio] Error during transfer: {transfer_err}", exc_info=True)
+                                log.warning("[Gemini Audio] Transfer service not available")
+                        except Exception as transfer_err:
+                            log.error(f"[Gemini Audio] Error during transfer: {transfer_err}", exc_info=True)
+                except Exception as state_err:
+                    log.debug(f"[Gemini Audio] Error checking transfer state: {state_err}")
 
                 if response_audio:
                     log.info("[Gemini Audio] Gemini Live conversation finished with reply audio")
