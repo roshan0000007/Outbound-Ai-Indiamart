@@ -382,3 +382,11 @@ WEBRTC_NS_LEVEL = int(os.getenv("WEBRTC_NS_LEVEL", "2"))
 # ═══════════════════════════════════════════════════════════
 THREAD_POOL_SIZE = int(os.getenv("THREAD_POOL_SIZE", "250"))
 DB_WORKERS = int(os.getenv("DB_WORKERS", "70"))
+
+# ═══════════════════════════════════════════════════════════
+# SARVAM AI TTS CONFIGURATION (Fallback for transfer messages)
+# ═══════════════════════════════════════════════════════════
+SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
+SARVAM_TTS_MODEL = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")
+SARVAM_TTS_SAMPLE_RATE = int(os.getenv("SARVAM_TTS_SAMPLE_RATE", "8000"))
+SARVAM_DEFAULT_VOICE = os.getenv("SARVAM_DEFAULT_VOICE", "priya")

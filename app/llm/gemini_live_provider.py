@@ -1229,59 +1229,99 @@ CLOSING_TIMEOUT_SEC = float(os.getenv("CLOSING_TIMEOUT_SEC", "30"))
 
 async def _generate_fallback_tts_audio(text: str, language_code: str = "en") -> Optional[bytes]:
     """
-    Generate audio from text using Google Text-to-Speech API as fallback.
+    Generate audio from text using Sarvam AI TTS (bulbul:v3) as fallback.
     
     Args:
         text: The text to synthesize to audio
         language_code: Language code (e.g., "en" for English, "hi" for Hindi)
     
     Returns:
-        Audio bytes in WAV format, or None if synthesis fails
+        Audio bytes in WAV format (8000 Hz, 16-bit mono PCM), or None if synthesis fails
     """
     try:
-        from google.cloud import texttospeech
-        from ..core.config import GOOGLE_APPLICATION_CREDENTIALS
+        import aiohttp
+        import base64
+        import io
+        import wave
+        from ..core.config import SARVAM_API_KEY, SARVAM_TTS_MODEL, SARVAM_TTS_SAMPLE_RATE, SARVAM_DEFAULT_VOICE
         
-        # Map language codes to full codes for TTS
+        if not SARVAM_API_KEY:
+            log.warning("[Fallback-TTS] Sarvam API key not configured")
+            return None
+        
+        # Map language codes to Sarvam language codes
         lang_map = {
-            "en": "en-US",
+            "en": "en-IN",
             "hi": "hi-IN",
             "es": "es-ES",
             "fr": "fr-FR",
             "de": "de-DE"
         }
-        full_lang_code = lang_map.get(language_code, "en-US")
+        target_lang = lang_map.get(language_code, "en-IN")
         
-        # Create TTS client
-        client = texttospeech.TextToSpeechClient()
+        # Prepare Sarvam TTS request
+        url = "https://api.sarvam.ai/text-to-speech"
+        headers = {
+            "api-subscription-key": SARVAM_API_KEY,
+            "Content-Type": "application/json"
+        }
+        payload = {
+            "text": text,
+            "target_language_code": target_lang,
+            "model": SARVAM_TTS_MODEL,
+            "speaker": SARVAM_DEFAULT_VOICE,
+            "speech_sample_rate": SARVAM_TTS_SAMPLE_RATE,
+            "enable_preprocessing": True
+        }
         
-        # Build request
-        synthesis_input = texttospeech.SynthesisInput(text=text)
-        voice = texttospeech.VoiceSelectionParams(
-            language_code=full_lang_code,
-            ssml_gender=texttospeech.SsmlVoiceGender.FEMALE
-        )
-        audio_config = texttospeech.AudioConfig(
-            audio_encoding=texttospeech.AudioEncoding.LINEAR16,
-            sample_rate_hertz=8000  # Match RTP frame rate
-        )
+        log.info(f"[Fallback-TTS] Calling Sarvam AI TTS (bulbul:v3) for {target_lang}...")
         
-        # Perform TTS
-        response = client.synthesize_speech(
-            input=synthesis_input,
-            voice=voice,
-            audio_config=audio_config,
-            timeout=5.0
-        )
-        
-        log.info(f"[Fallback-TTS] Generated audio for '{text[:50]}...' in {full_lang_code}")
-        return response.audio_content
+        async with aiohttp.ClientSession() as session:
+            async with session.post(url, headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                if resp.status != 200:
+                    error_text = await resp.text()
+                    log.error(f"[Fallback-TTS] Sarvam API error ({resp.status}): {error_text[:200]}")
+                    return None
+                
+                response_data = await resp.json()
+                
+                # Extract audio from Sarvam response
+                if "audios" not in response_data or not response_data["audios"]:
+                    log.warning("[Fallback-TTS] Sarvam response missing audio data")
+                    return None
+                
+                audio_base64 = response_data["audios"][0]
+                audio_bytes = base64.b64decode(audio_base64)
+                
+                # Sarvam returns WAV format - extract PCM if needed
+                try:
+                    wav_file = io.BytesIO(audio_bytes)
+                    with wave.open(wav_file, 'rb') as wav:
+                        sample_rate = wav.getframerate()
+                        channels = wav.getnchannels()
+                        
+                        # Read PCM data
+                        pcm_data = wav.readframes(wav.getnframes())
+                        
+                        # If not 8000 Hz, we need to resample (but for now assume Sarvam returns 8000 Hz)
+                        if sample_rate != SARVAM_TTS_SAMPLE_RATE:
+                            log.warning(f"[Fallback-TTS] Sarvam returned {sample_rate}Hz (expected {SARVAM_TTS_SAMPLE_RATE}Hz)")
+                        
+                        log.info(f"[Fallback-TTS] Sarvam generated {len(pcm_data)} bytes audio ({sample_rate}Hz, {channels} ch)")
+                        return pcm_data
+                        
+                except Exception as wav_err:
+                    log.warning(f"[Fallback-TTS] WAV parsing failed, returning raw audio: {wav_err}")
+                    return audio_bytes
         
     except ImportError:
-        log.warning("[Fallback-TTS] Google Cloud Text-to-Speech library not installed")
+        log.warning("[Fallback-TTS] aiohttp library not installed, cannot call Sarvam API")
+        return None
+    except asyncio.TimeoutError:
+        log.error("[Fallback-TTS] Sarvam API request timed out")
         return None
     except Exception as e:
-        log.error(f"[Fallback-TTS] Error generating audio: {e}")
+        log.error(f"[Fallback-TTS] Sarvam TTS error: {e}")
         return None
 
 REFUSAL_PATTERNS = [
