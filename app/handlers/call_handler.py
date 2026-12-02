@@ -208,6 +208,29 @@ class CallHandler:
         try:
             log.info(f"[CallHandler] 📞 Call ending: {call_id}")
 
+            # FIX #5: Idempotency guard—on_call_end() may be called multiple times
+            # (normal completion AND StasisEnd). This prevents double persistence and cleanup.
+            session_mgr = get_call_session()
+            if not session_mgr:
+                log.error("[CallHandler] Session manager not available")
+                return False
+
+            session = await session_mgr.get_session(call_id)
+            if not session:
+                log.warning(f"[CallHandler] No session found for {call_id}")
+                return False
+            
+            # Check if on_call_end already executed (idempotency flag)
+            if session.get("on_call_end_executed", False):
+                log.info(f"[CallHandler] ✅ on_call_end already executed (idempotent), skipping re-execution")
+                return True
+            
+            # Mark immediately at start to prevent concurrent re-entry
+            try:
+                await session_mgr.update_session(call_id, {"on_call_end_executed": True})
+            except Exception as e:
+                log.warning(f"[CallHandler] Warning: Could not mark on_call_end_executed: {e}")
+
             # 🔧 CRITICAL: Wait for Gemini session to fully close (max 3 seconds)
             try:
                 from ..services.gemini_audio_pipeline import get_gemini_audio_session

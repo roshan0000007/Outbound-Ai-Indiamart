@@ -120,6 +120,15 @@ class ClosingMessageService:
             if not state_machine:
                 return False, "No state machine for call"
 
+            # FIX #2: Suppress closing message if transfer already in progress (Flow B exclusivity)
+            # This prevents dual audio message playback and ensures transfer message plays alone
+            if state_machine.is_in_transfer_sequence():
+                log.info(
+                    f"[ClosingMessage] [{call_id}] ✅ SUPPRESSED: Transfer in progress "
+                    f"(state={state_machine.current_state.value}). Closing message skipped per Flow B."
+                )
+                return True, None  # Return success but skip playback
+
             term_seq = get_termination_sequence(call_id)
             if not term_seq:
                 return False, "No termination sequence for call"

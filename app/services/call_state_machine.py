@@ -305,6 +305,15 @@ class CallStateMachine:
         ]
         return self.current_state in closing_states
 
+    def is_in_transfer_sequence(self) -> bool:
+        """Check if in transfer sequence (mutually exclusive with closing)"""
+        transfer_states = [
+            CallState.TRANSFERRING,
+            CallState.TRANSFER_MESSAGE_PLAYING,
+            CallState.TRANSFER_COMPLETE
+        ]
+        return self.current_state in transfer_states
+
     def is_in_error_state(self) -> bool:
         """Check if in error state"""
         return self.current_state == CallState.ERROR

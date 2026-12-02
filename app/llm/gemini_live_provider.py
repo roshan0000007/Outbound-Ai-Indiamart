@@ -1528,7 +1528,10 @@ class GeminiLiveProvider:
                 return
             state["closing_done"] = True
             log.info(f"[Gemini Live] Call finishing: {reason}")
-            if on_call_complete:
+            # FIX #1: Only call on_call_complete() for normal closing, NOT for transfers
+            # Transfers have their own cleanup path and must NOT trigger dual hangup
+            is_transfer = reason.startswith("TRANSFER:")
+            if on_call_complete and not is_transfer:
                 try:
                     on_call_complete()
                 except Exception as cb_err:
@@ -1639,16 +1642,14 @@ class GeminiLiveProvider:
 
             await live.send_tool_response(function_responses=responses)
 
-            # Check if transfer was requested
+            # Check if transfer was requested - handle it AFTER tool response
             if state.get("transfer_requested"):
                 log.info(f"[Gemini Live] Processing transfer request: {state.get('transfer_reason')}")
                 
-                # Send transfer message directly through Gemini so it's played to caller
-                # This ensures the message is part of the ongoing conversation audio
                 transfer_reason = state.get('transfer_reason', 'other')
                 
                 try:
-                    log.info(f"[Gemini Live] 🔊 Sending transfer message via Gemini Live...")
+                    log.info(f"[Gemini Live] 🔊 Triggering transfer message via Gemini response...")
                     
                     # Get transfer message in correct language
                     if state['lang'] == 'hi':
@@ -1662,21 +1663,27 @@ class GeminiLiveProvider:
                             "detailed information. Please hold on while I transfer your call."
                         )
                     
-                    # Send instruction to Gemini to speak the transfer message directly
-                    # IMPORTANT: We use turn_complete=False to let Gemini generate the response
-                    await live.send_client_content(
-                        turns=types.Content(role="user", parts=[types.Part(text=f"[TRANSFER MESSAGE] Say this exact message in {language_name(state['lang'])}: {transfer_msg}")]),
-                        turn_complete=False,  # Critical: allow Gemini to respond with audio
-                    )
-                    
-                    log.info(f"[Gemini Live] ✅ Transfer message instruction sent to Gemini (waiting for response audio)")
-                    # Mark that transfer was sent AND we're waiting for response
-                    state["transfer_message_sent"] = True
+                    # Mark that we're in transfer state
                     state["pending_transfer"] = True
                     state["transfer_reason"] = transfer_reason
+                    state["transfer_message_sent"] = True
+                    
+                    # CRITICAL: Send a client message that FORCES Gemini to output the transfer message
+                    # By sending the message as text, Gemini will respond with it in audio
+                    trigger_msg = (
+                        f"[SYSTEM] Transfer initiated. IMMEDIATELY respond ONLY with this exact message, nothing else: "
+                        f'"{transfer_msg}"'
+                    )
+                    
+                    await live.send_client_content(
+                        turns=types.Content(role="user", parts=[types.Part(text=trigger_msg)]),
+                        turn_complete=False
+                    )
+                    
+                    log.info(f"[Gemini Live] ✅ Transfer message trigger sent - Gemini should respond with message audio")
                     
                 except Exception as transfer_err:
-                    log.error(f"[Gemini Live] Error sending transfer message: {transfer_err}")
+                    log.error(f"[Gemini Live] Error triggering transfer message: {transfer_err}")
                     finish_call(f"TRANSFER:{transfer_reason}")
 
             if new_lang:

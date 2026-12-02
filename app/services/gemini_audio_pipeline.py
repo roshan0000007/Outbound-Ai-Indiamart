@@ -742,6 +742,20 @@ class GeminiAudioSession:
 
     async def _hangup_after_playback(self, max_wait_sec: float = 30.0) -> None:
         """Wait until the closing audio has left the TX queue, then hang up."""
+        # FIX #3: Skip hangup during transfer (transfer has its own cleanup path)
+        # Prevents dual hangup attempts when ARI continueInDialplan is active
+        try:
+            from ..services.call_state_machine import get_state_machine
+            state_machine = get_state_machine(self.call_id)
+            if state_machine and state_machine.is_in_transfer_sequence():
+                log.info(
+                    f"[Gemini Audio] [{self.call_id}] ✅ SKIPPED hangup: Transfer in progress "
+                    f"(state={state_machine.current_state.value}). Transfer cleanup takes priority."
+                )
+                return
+        except Exception as e:
+            log.debug(f"[Gemini Audio] Error checking transfer state: {e}")
+        
         media = self.media_session
         start = time.time()
 
