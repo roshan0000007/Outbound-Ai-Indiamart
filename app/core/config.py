@@ -390,3 +390,9 @@ SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
 SARVAM_TTS_MODEL = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")
 SARVAM_TTS_SAMPLE_RATE = int(os.getenv("SARVAM_TTS_SAMPLE_RATE", "8000"))
 SARVAM_DEFAULT_VOICE = os.getenv("SARVAM_DEFAULT_VOICE", "priya")
+
+# ═══════════════════════════════════════════════════════════
+# TRANSFER MESSAGE CONFIGURATION
+# ═══════════════════════════════════════════════════════════
+TRANSFER_MESSAGE_EN = os.getenv("TRANSFER_MESSAGE_EN", "Sure, I will connect you with our sales specialist who can assist you with pricing and detailed information. Please hold on while I transfer your call.")
+TRANSFER_MESSAGE_HI = os.getenv("TRANSFER_MESSAGE_HI", "ज़रूर, मैं आपकी कॉल हमारी सेल्स टीम के विशेषज्ञ से कनेक्ट कर रहा हूँ जो आपको कीमत और पूरी जानकारी दे पाएंगे। कृपया लाइन पर बने रहें, मैं आपकी कॉल ट्रांसफर कर रहा हूँ।")

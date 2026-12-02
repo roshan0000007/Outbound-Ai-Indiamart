@@ -817,6 +817,7 @@ class GeminiAudioSession:
                         on_field_saved=self.save_field,
                         on_call_complete=self.on_call_complete,
                         call_language=language,
+                        media_session=self.media_session,  # ← PASS media_session
                     )
                 else:
                     response_audio = await self.gemini_provider.stream_audio_bidirectional(
@@ -826,6 +827,7 @@ class GeminiAudioSession:
                         on_field_saved=self.save_field,
                         on_call_complete=self.on_call_complete,
                         call_language=language,
+                        media_session=self.media_session,  # ← PASS media_session
                     )
 
                 # Check if this was a transfer - check the state machine

@@ -734,14 +734,13 @@ def closing_instruction(lang: str) -> str:
 
 
 def transfer_instruction(lang: str) -> str:
-    """Direct transfer message - clear speech directive without confusing wrappers."""
+    """Direct transfer message using configured values."""
+    from ..core.config import TRANSFER_MESSAGE_EN, TRANSFER_MESSAGE_HI
     lang = normalize_call_language(lang)
     if lang == LANG_EN:
-        # Direct English transfer message - Gemini will speak this
-        return "Sure, I will connect you with our sales specialist who can assist you with pricing and detailed information. Please hold on while I transfer your call."
+        return TRANSFER_MESSAGE_EN
     else:
-        # Direct Hindi transfer message - Gemini will speak this
-        return "ज़रूर, मैं आपकी कॉल हमारी सेल्स टीम के विशेषज्ञ से कनेक्ट कर रहा हूँ जो आपको कीमत और पूरी जानकारी दे पाएंगे। कृपया लाइन पर बने रहें, मैं आपकी कॉल ट्रांसफर कर रहा हूँ।"
+        return TRANSFER_MESSAGE_HI
 
 
 def build_live_system_instruction(lang: str) -> str:

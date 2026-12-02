@@ -89,12 +89,14 @@ class LLMFailoverService:
         on_call_complete: Optional[Callable[[], None]] = None,
         greeting_text: Optional[str] = None,
         call_language: str = "en",
+        media_session: Optional[Any] = None,
     ) -> Optional[bytes]:
         """
         Run the Gemini Live conversation for the whole call, in one language.
 
         Returns the reply audio (24 kHz PCM) or None if Gemini could not be used.
         Caller audio keeps flowing until audio_input_stream ends or GEMINI_CALL_MAX_SEC passes.
+        media_session: MediaSession instance for RTP audio playback (used for transfer fallback TTS)
         """
         if not self.gemini_provider:
             log.error(f"[LLM-FAILOVER:{call_id}] Gemini provider not available")
@@ -115,6 +117,7 @@ class LLMFailoverService:
                     on_call_complete=on_call_complete,
                     greeting_text=greeting_text,
                     call_language=call_language,
+                    media_session=media_session,  # ← PASS media_session through
                 ),
                 timeout=self.gemini_call_max_sec,
             )

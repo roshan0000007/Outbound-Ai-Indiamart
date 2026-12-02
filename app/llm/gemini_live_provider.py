@@ -1529,12 +1529,14 @@ class GeminiLiveProvider:
         on_language_changed: Optional[Callable[[str], None]] = None,
         greeting_text: Optional[str] = None,
         call_language: str = "en",
+        media_session: Optional[Any] = None,
     ) -> Optional[bytes]:
         """
         Run one live conversation for the whole call.
 
         on_language_changed(lang) is called when the caller switches language ("en" or "hi").
         on_call_complete is called once, after the closing audio has been generated.
+        media_session: MediaSession instance for RTP audio playback (used for transfer fallback TTS)
         """
         from google.genai import types
 
@@ -1586,6 +1588,7 @@ class GeminiLiveProvider:
             "transfer_reason": None,      # Reason for transfer
             "transfer_message_sent": False,  # Flag to track if transfer instruction was sent
             "transfer_audio": 0,          # Track bytes of transfer message audio received
+            "media_session": media_session,  # ← CRITICAL: Store media_session for transfer fallback TTS
         }
         call_end = asyncio.Event()
 
@@ -1897,22 +1900,31 @@ class GeminiLiveProvider:
                                             if fallback_audio and len(fallback_audio) > 0:
                                                 log.info(f"[Gemini Live] ✅ Fallback TTS generated {len(fallback_audio)} bytes")
                                                 
-                                                # Send fallback audio to media session
-                                                try:
-                                                    media_session = state.get("media_session")
-                                                    if media_session:
+                                                # Send fallback audio to media session via RTP TX queue
+                                                media_session = state.get("media_session")
+                                                if media_session:
+                                                    try:
+                                                        # Calculate exact playback duration
+                                                        # PCM16 at 8000 Hz: 2 bytes per sample, 8000 samples per second
+                                                        audio_duration_sec = len(fallback_audio) / (8000 * 2)
+                                                        total_wait_sec = audio_duration_sec + 0.5  # Add 500ms buffer for transmission
+                                                        
+                                                        log.info(f"[Gemini Live] 📤 Queueing {len(fallback_audio)} bytes fallback audio ({audio_duration_sec:.2f}s duration) to RTP TX")
+                                                        
+                                                        # Send audio with wait for completion (this waits for TX queue drain)
                                                         await media_session.send_audio_response(
                                                             fallback_audio,
                                                             reset_rtp_state=True,
                                                             wait_for_completion=True,
-                                                            max_playback_wait=3.0
+                                                            max_playback_wait=min(20.0, total_wait_sec + 2.0)  # Safe timeout guard
                                                         )
-                                                        log.info(f"[Gemini Live] ✅ Fallback transfer audio played and drained")
+                                                        log.info(f"[Gemini Live] ✅ Fallback transfer audio fully played and drained from RTP TX queue")
                                                         state["transfer_audio"] = len(fallback_audio)
-                                                    else:
-                                                        log.warning(f"[Gemini Live] ⚠️ Media session not available for fallback audio playback")
-                                                except Exception as media_err:
-                                                    log.error(f"[Gemini Live] Error sending fallback audio to media session: {media_err}")
+                                                    except Exception as media_err:
+                                                        log.error(f"[Gemini Live] Error sending fallback audio to media session: {media_err}")
+                                                        # Continue with transfer even if audio send failed
+                                                else:
+                                                    log.error(f"[Gemini Live] ❌ Media session NOT available for fallback audio playback - transfer will proceed silently")
                                             else:
                                                 log.warning(f"[Gemini Live] ⚠️ Fallback TTS generated no audio")
                                         except Exception as fallback_err:
