@@ -708,16 +708,17 @@ def question_instruction(index: int, lang: str) -> str:
     wording = q["en"] if lang == LANG_EN else q["hi"]
 
     # Natural acknowledgments that come before each question - real agent feel
+    # IMPORTANT: These use KORE voice - same as rest of call
     if lang == LANG_EN:
         acknowledgments = [
-            "Thank you for calling! ",  # customer_name
-            "Perfect! ",  # company_name
-            "Great, thanks for that. ",  # location
-            "Got it! ",  # interested_products
-            "Wonderful! ",  # required_quantity
-            "Excellent, thank you. ",  # business_requirement
-            "Sure, I appreciate that. ",  # bulk_and_other_requirements
-            "Perfect, almost done! ",  # mobile_number
+            "Thank you for calling! ",  # customer_name - warm opening
+            "Perfect! ",  # company_name - bright confirmation
+            "Great, thanks for that. ",  # location - energetic gratitude
+            "Got it! ",  # interested_products - quick, bright
+            "Wonderful! ",  # required_quantity - enthusiastic
+            "Excellent, thank you. ",  # business_requirement - bright confirmation
+            "Sure, I appreciate that. ",  # bulk_and_other_requirements - warm acceptance
+            "Perfect, almost done! ",  # mobile_number - energetic encouragement
         ]
         
         # Enhanced voice capture and guardrail instructions
@@ -736,14 +737,14 @@ def question_instruction(index: int, lang: str) -> str:
         )
     else:  # Hindi
         acknowledgments = [
-            "धन्यवाद कॉल के लिए! ",  # customer_name
-            "बिल्कुल! ",  # company_name
-            "शानदार, धन्यवाद। ",  # location
-            "समझ गई! ",  # interested_products
-            "बहुत अच्छा! ",  # required_quantity
-            "शानदार, सुक्रिया। ",  # business_requirement
-            "जी, मैं समझ गई। ",  # bulk_and_other_requirements
-            "परफेक्ट, लगभग हो गया! ",  # mobile_number
+            "धन्यवाद! ",  # customer_name - warm opening (faster)
+            "बिल्कुल! ",  # company_name - bright (quick)
+            "शानदार! ",  # location - energetic (shorter)
+            "समझ गई! ",  # interested_products - quick, bright
+            "बहुत अच्छा! ",  # required_quantity - enthusiastic (brisk)
+            "शानदार! ",  # business_requirement - bright confirmation (quick)
+            "जी, ठीक है! ",  # bulk_and_other_requirements - warm acceptance (brisk)
+            "परफेक्ट! ",  # mobile_number - energetic (quick)
         ]
         
         # Enhanced voice capture and guardrail instructions in Hindi
@@ -767,27 +768,40 @@ def question_instruction(index: int, lang: str) -> str:
         f"[SYSTEM INSTRUCTION] Now ask question {index + 1} of {len(REQUIRED_QUESTIONS)} "
         f"(field: {q['key']}). Speak only in {name}. Do not mention any change of language. "
         f"\n\n"
+        f"🎯 KORE VOICE FOR ACKNOWLEDGMENTS & QUESTIONS:\n"
+        f"- Use KORE voice for the ENTIRE response (acknowledgment + question)\n"
+        f"- Keep consistent energy from acknowledgment through question\n"
+        f"- Acknowledgment pace: Slightly faster (Kore's natural bright rhythm)\n"
+        f"- No voice change between acknowledgment and question\n"
+        f"- Natural pace throughout: Not rushed, but definitely brisk and energetic\n"
+        f"- Maintain Kore's bright, engaging tone consistently\n\n"
         f"VOICE CAPTURE GUARDRAIL:\n"
         f"{voice_capture_en}\n\n"
         f"RESPONSE STEPS:\n"
-        f"1. First, warmly acknowledge with genuine interest: \"{ack}\"\n"
-        f"2. Then ask this one question only, keeping its meaning: \"{wording}\"\n"
-        f"3. Then listen CAREFULLY and ACTIVELY to the person who answers you.\n"
-        f"4. FOCUS ON NEARBY VOICE: If hearing background noise, focus on the loudest clear voice answering directly.\n"
-        f"5. Only their DIRECT reply to THIS exact question counts.\n"
-        f"6. CLARIFICATION: {unclear}\n"
-        f"7. Do not record until you have a clear, complete answer.\n"
-        f"8. Do not ask anything else until the system sends the next question."
+        f"1. Warm, bright acknowledgment (Kore voice): \"{ack}\"\n"
+        f"2. Immediately follow with question (same Kore voice): \"{wording}\"\n"
+        f"3. Use natural flow - no pause or voice change between steps\n"
+        f"4. Listen CAREFULLY and ACTIVELY to the person who answers you.\n"
+        f"5. FOCUS ON NEARBY VOICE: If hearing background noise, focus on the loudest clear voice answering directly.\n"
+        f"6. Only their DIRECT reply to THIS exact question counts.\n"
+        f"7. CLARIFICATION: {unclear}\n"
+        f"8. Do not record until you have a clear, complete answer.\n"
+        f"9. Do not ask anything else until the system sends the next question."
     )
 
 
 def closing_instruction(lang: str) -> str:
-    """Closing instruction, sent only after all 8 fields are saved. Uses the current call language."""
+    """Closing instruction, sent only after all 8 fields are saved. Uses the current call language.
+    
+    ENHANCED: Explicit Kore voice directive for consistent voice and appropriate pace.
+    """
     lang = normalize_call_language(lang)
     name = language_name(lang)
     return (
         f"[SYSTEM INSTRUCTION] All details are collected. Speak only in {name}. "
-        f"Say this closing message once, warmly and naturally, then stop: "
+        f"Use KORE voice for the closing message (same bright, energetic voice as the whole call). "
+        f"Closing pace: Natural, conversational (slightly brisk - Kore's natural rhythm). "
+        f"Say this closing message once, warmly, naturally, and with Kore's characteristic brightness, then stop: "
         f"\"{closing_text(lang)}\" "
         f"Do not ask any more questions."
     )
@@ -832,6 +846,27 @@ You are on a live inbound phone call. The call starts in {name}.
 
 VOICE:
 {style}
+
+🎯 KORE VOICE SPECIFICATION - USE THROUGHOUT ENTIRE CALL:
+✓ VOICE: Kore (bright, energetic, engaging female voice)
+✓ PACE: Natural conversational pace, slightly brisk (Kore's natural rhythm)
+✓ TONE: Bright, energetic, confident, warm, professional
+✓ ENERGY: High but not over-the-top - natural Kore energy
+✓ CONSISTENCY: Use SAME Kore voice for:
+  - Acknowledgments ("Perfect!", "Got it!", etc.)
+  - Questions (all question text)
+  - Clarifications (when asking to repeat)
+  - Closing message (warmly with Kore's brightness)
+✓ NO VOICE SWITCHING: Don't change to a different voice for acknowledgments
+✓ NATURAL FLOW: Acknowledgments and questions flow naturally in Kore voice
+✓ BRISK BUT WARM: Faster than normal (Kore's energetic characteristic), but still warm
+
+ACKNOWLEDGMENT PACE & VOICE (KORE):
+✓ Acknowledgments are QUICK but WARM: "Perfect!" "Got it!" "Wonderful!"
+✓ Use Kore's natural bright, energetic delivery for acknowledgments too
+✓ No separate "acknowledgment voice" - same Kore voice throughout
+✓ Transition smoothly from acknowledgment to question (no pause or voice change)
+✓ Speed: Acknowledgments 15-20% faster than normal conversation (Kore's natural rhythm)
 
 LANGUAGE:
 - The call starts in {name}. The caller may change the language at any time.

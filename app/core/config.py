@@ -317,7 +317,7 @@ GEMINI_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "gemini-3.8-live")
 # - Charon: Deep, professional female voice
 # - Kore: Bright, energetic female voice  
 # - Aoede: Smooth, gentle female voice
-GEMINI_VOICE = os.getenv("GEMINI_VOICE", "Puck")
+GEMINI_VOICE = os.getenv("GEMINI_VOICE", "Kore")
 
 # Gemini Live Audio Streaming Configuration
 GEMINI_AUDIO_STREAMING_ENABLED = os.getenv("GEMINI_AUDIO_STREAMING_ENABLED", "true").lower() == "true"
