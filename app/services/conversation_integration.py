@@ -316,47 +316,6 @@ async def capture_closing_message(
         return False
 
 
-async def capture_transfer_request(
-    call_id: str,
-    reason: str,
-    customer_query: str = ""
-) -> bool:
-    """
-    Capture transfer request when customer triggers transfer to sales queue.
-    Logs the customer's actual query that triggered the transfer.
-    
-    Args:
-        call_id: Call identifier
-        reason: Reason for transfer (pricing_inquiry, agent_request, etc.)
-        customer_query: The actual customer query/statement that triggered transfer
-        
-    Returns:
-        True if captured
-    """
-    try:
-        service = get_conversation_capture_service()
-        if not service:
-            return False
-
-        # Add customer query that triggered transfer
-        query_msg = f"[TRANSFER TRIGGERED] {customer_query}" if customer_query else f"[TRANSFER TRIGGERED] Reason: {reason}"
-        success = service.add_message(
-            call_id=call_id,
-            speaker="CUSTOMER",
-            message=query_msg,
-            message_type=MessageType.TRANSFER
-        )
-
-        if success:
-            log.info(f"[ConvIntegration] ✅ Transfer request captured (reason={reason}, query='{customer_query[:50] if customer_query else 'N/A'}')")
-
-        return success
-
-    except Exception as e:
-        log.error(f"[ConvIntegration] Error capturing transfer request: {e}")
-        return False
-
-
 async def capture_transfer_message(
     call_id: str,
     transfer_text: str,
